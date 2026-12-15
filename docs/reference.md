@@ -153,7 +153,7 @@ grounding:
 - **Only `splitpoint judge RUN` calls the model** (or `run --judge`). It asks `claude-sonnet-5-5` at effort medium, through headless Claude Code with no tools, for a pass or fail and a reason. `--model` and `--effort` change that.
 - **Verdicts are saved in the run folder** (`judgements.json`), keyed by what the judge saw: the rubric text, the task input, the whole answer and the path. `score`, `diff` and `check` read them and never call a model. Judging again asks only for checks with no verdict; a changed rubric or answer needs a new one. Samples with the same answer share one verdict.
 - **A missing rubric file** stops `splitpoint judge` before any model call (exit 2).
-- **`splitpoint labels RUN`** writes judged checks to a sheet with the verdicts hidden, for you to label. **`splitpoint agreement RUN`** then reports how often the judge agrees with you, and Cohen's kappa: agreement beyond what chance would give.
+- **`splitpoint labels RUN`** writes judged checks to a sheet with the verdicts hidden, for you to label. Each row shows what the judge saw: the rubric's file, the task's question, the graded part and the whole answer. Grade the part by that rubric, as the judge did. **`splitpoint agreement RUN`** then reports how often the judge agrees with you, and Cohen's kappa: agreement beyond what chance would give.
 
 **`step_keys.yaml` (optional).** This file sits next to the tasks. For each tool it lists the args that form the step key. Any other arg counts as detail: the diff shows it but does not compare it. With no entry, every arg is part of the key.
 

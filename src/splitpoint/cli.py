@@ -305,8 +305,10 @@ def labels(
         console.print(f"[red]error:[/] {exc}")
         raise typer.Exit(EXIT_HARNESS) from exc
     console.print(
-        f"wrote {_plural(count, 'check')} to {sheet}. Fill the label column with pass or fail, "
-        f"without looking at the judge's verdicts, then run `splitpoint agreement {run}`."
+        f"wrote {_plural(count, 'check')} to {sheet}. Grade each row's part by its rubric, "
+        f"a file in {scoring.load_run_tasks(run_dir).task_dir}, as the judge did: fill the label "
+        f"column with pass or fail, without looking at the judge's verdicts. Then run "
+        f"`splitpoint agreement {run}`."
     )
 
 

@@ -211,6 +211,9 @@ def test_label_sheet_hides_the_verdict_and_agreement_reads_it(tmp_path, tasks):
     assert label_sheet(r, sheet) == 1  # both samples gave one answer: one verdict
     [row] = list(csv.DictReader(sheet.open()))
     assert row["task"] == "order-total" and row["label"] == "" and "passed" not in row
+    # What the judge saw, so the person grades the same thing: the rubric and the question too.
+    assert row["rubric"] == "rubrics/total.md"
+    assert row["question"] == "How much do 3 cedar desks and 2 drift chairs cost together?"
 
     row["label"] = "fail"  # the person disagrees with the judge's pass
     with sheet.open("w", newline="") as f:

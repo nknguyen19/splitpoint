@@ -205,7 +205,7 @@ def judge_run(
 # --- checking the judge against a person ------------------------------------------------
 
 SHEET = "labels.csv"
-COLUMNS = ["id", "task", "sample", "graded", "part", "answer", "label"]
+COLUMNS = ["id", "task", "sample", "rubric", "question", "graded", "part", "answer", "label"]
 
 
 def label_sheet(run_dir: Path, out: Path, n: int = 20, seed: int = 0) -> int:
@@ -215,12 +215,14 @@ def label_sheet(run_dir: Path, out: Path, n: int = 20, seed: int = 0) -> int:
 
     rt = load_run_tasks(run_dir)
     judging = load(run_dir, rt.task_dir)
+    rubric_file: dict[str, str] = {}  # rubric text to its file, as tasks name it
     rows: dict[str, dict[str, str]] = {}  # one row per verdict, from its first sample
     for trace in read_traces(run_dir):
         if trace.task_id not in rt.tasks:
             continue
         before = len(judging.seen)
         score_trace(rt.tasks[trace.task_id].task, trace, rt.keys, judging)
+        rubric_file.update({text: name for name, text in judging._rubrics.items()})
         for ask in judging.seen[before:]:
             if ask.key in judging.verdicts and ask.key not in rows:
                 graded = "the whole answer" if ask.path is None else ask.path
@@ -228,6 +230,8 @@ def label_sheet(run_dir: Path, out: Path, n: int = 20, seed: int = 0) -> int:
                     "id": ask.key,
                     "task": trace.task_id,
                     "sample": str(trace.sample_index),
+                    "rubric": rubric_file[ask.rubric],
+                    "question": ask.task_input,
                     "graded": graded,
                     "part": ask.part,
                     "answer": ask.answer,
