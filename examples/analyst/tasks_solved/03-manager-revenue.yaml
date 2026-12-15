@@ -1,0 +1,19 @@
+id: manager-revenue
+input: >-
+  From 2022 through 2025, which lead manager brought in the most management-fee revenue from
+  the funds that are active today? Split each fund's revenue for a year between its lead
+  managers by the share of that year's days each one led it. Answer as JSON: {"manager":
+  "<name>", "revenue_musd": <total, one decimal>}.
+expect:
+  # Dara Singh took over Delta Macro on 2022-01-10, so 356/365 of its 2022 revenue, then all
+  # of 2023-2025 (2025 after a rebate correction): 19.1. Ana Ruiz is second with 18.8.
+  # Counting closed funds makes Sam Lowe (Slate Quant) the top earner; giving Dara all of
+  # 2022 makes 19.3.
+  final_answer:
+    type: json
+    fields:
+      manager: {regex: '(?i)^\s*dara\s+singh\s*$'}
+      revenue_musd: {numeric: {value: 19.136, tolerance: 0.05}}
+  tools: {required: [fee_revenue, manager_history]}
+budget: {max_steps: 50, max_llm_calls: 30, max_seconds: 900}
+tags: [long, aggregation, survivorship]

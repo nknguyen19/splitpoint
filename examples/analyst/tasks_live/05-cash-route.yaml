@@ -1,0 +1,19 @@
+id: cash-route
+input: >-
+  Treasury must move $10,000,000 from its 'ops' account to its 'settlement' account, through
+  any chain of Northwind's accounts, never visiting an account twice. On each transfer the
+  receiving account gets the amount sent minus the percentage fee (on the amount sent) and
+  minus the fixed fee. Which route lands the most money in settlement? Answer as JSON:
+  {"route": "ops > ... > settlement", "arrives_usd": <number>}.
+expect:
+  # 10 accounts, 57 routes, found one account at a time. Best: five hops, $9,967,033.44,
+  # $2,011 ahead of the next. The fewest hops (ops > coral_fx > delta_clearing > settlement)
+  # gives $9,964,031.99; the lowest fixed fees or lowest percentages give other routes.
+  final_answer:
+    type: json
+    fields:
+      route: {regex: '(?i)^\W*ops\W+harbor_trust\W+fjord_bank\W+birch_trust\W+delta_clearing\W+settlement\W*$'}
+      arrives_usd: {numeric: {value: 9967033.44, tolerance: 5}}
+  tools: {required: [transfer_options]}
+budget: {max_steps: 40, max_llm_calls: 30, max_seconds: 900}
+tags: [long, search, graph]

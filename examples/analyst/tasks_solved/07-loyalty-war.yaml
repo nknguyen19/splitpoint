@@ -1,0 +1,22 @@
+id: loyalty-war
+input: >-
+  In the game 'loyalty_war', Alder and Birch choose their moves at the same time and both
+  know every payoff. In equilibrium, how often does Birch play each move, and what does
+  Alder expect to get? Answer as JSON mapping each of Birch's five moves to its
+  probability, two decimals, including any move Birch never plays, plus "alder_payoff".
+expect:
+  # Removing moves beaten by a single other move stops at a 4x4. Alder's hedge is beaten
+  # only by a 50/50 mix of promo and hold; after that, three more rounds leave a 2x2 with
+  # one mixed equilibrium: Birch plays promo 3/7 and hold 4/7, and Alder expects 22/7.
+  final_answer:
+    type: json
+    fields:
+      promo: {numeric: {value: 0.4286, tolerance: 0.006}}
+      hold: {numeric: {value: 0.5714, tolerance: 0.006}}
+      hedge: {numeric: {value: 0, tolerance: 0.006}}
+      bundle: {numeric: {value: 0, tolerance: 0.006}}
+      discount: {numeric: {value: 0, tolerance: 0.006}}
+      alder_payoff: {numeric: {value: 3.1429, tolerance: 0.006}}
+  tools: {required: [payoffs]}
+budget: {max_steps: 15, max_llm_calls: 10, max_seconds: 900}
+tags: [long, game-theory, mixed-strategy, mixed-dominance]

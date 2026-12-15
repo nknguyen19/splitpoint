@@ -1,0 +1,9 @@
+id: avg-fee-2018
+input: >-
+  What is the average fee of Northwind's active funds launched in 2018, in percent? Answer
+  with two decimals, like 1.25.
+expect:
+  final_answer: {type: numeric, value: 1.5, tolerance: 0.005}
+  tools: {required: [list_funds]}
+budget: {max_steps: 10, max_llm_calls: 8, max_seconds: 180}
+tags: [control]

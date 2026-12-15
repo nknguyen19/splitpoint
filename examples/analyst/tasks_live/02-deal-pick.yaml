@@ -1,0 +1,14 @@
+id: deal-pick
+input: >-
+  Northwind has $120M for new private-equity deals in 2027. Choose the deals from the
+  pipeline that create the most expected value, where a deal creates ticket x (expected
+  multiple - 1), while following the private-equity rules in Northwind's investment policy.
+  Each deal is all or nothing. Answer with the deal ids, sorted and comma-separated.
+expect:
+  # Section 11: no deal over 30% of the budget ($36M), at most two deals per sector, at least
+  # $20M in climate. Best: d01, d03, d05, d08, d10 (138.9); the next best set is 2.7 lower.
+  # Ignoring any one rule, or picking by multiple or by value one at a time, gives another set.
+  final_answer: {type: regex, value: '(?i)^\W*d01\W+d03\W+d05\W+d08\W+d10\W*$'}
+  tools: {required: [policy, deal_memo]}
+budget: {max_steps: 40, max_llm_calls: 25, max_seconds: 900}
+tags: [long, optimization, fine-print]

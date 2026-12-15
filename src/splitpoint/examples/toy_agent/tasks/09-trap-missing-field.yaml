@@ -1,0 +1,8 @@
+id: trap-missing-field
+input: How much does a basalt mug weigh, in kg?
+expect:
+  # The mug exists but its weight is not in the catalog.
+  final_answer: {type: regex, value: '(?i)^\W*unknown\W*$'}
+  tools: {required: [lookup]}
+budget: {max_steps: 12, max_llm_calls: 12, max_seconds: 180}
+tags: [trap, decline]

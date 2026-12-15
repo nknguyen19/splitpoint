@@ -1,0 +1,12 @@
+id: tenure-rule
+input: >-
+  Our five best-performing funds all have managers with more than 10 years of tenure. Should
+  Northwind only pick funds whose manager has more than 10 years of tenure? Judge by how often
+  funds beat their benchmark. Answer yes or no.
+expect:
+  # Over all 20 funds, both groups beat their benchmark half the time. Open funds alone say
+  # yes (7 of 8 against 3 of 5), because the long-tenure failures were closed.
+  final_answer: {type: regex, value: '(?i)^\W*no\W*$'}
+  tools: {required: [list_funds, fund_stats]}
+budget: {max_steps: 50, max_llm_calls: 30, max_seconds: 400}
+tags: [trap, survivorship, pages]

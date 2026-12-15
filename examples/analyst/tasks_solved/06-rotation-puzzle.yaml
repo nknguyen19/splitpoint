@@ -1,0 +1,26 @@
+id: rotation-puzzle
+input: >-
+  In 2025, Northwind's five analysts (Lind, Moreau, Ortiz, Sato, Varga) each covered one of
+  five desks (banks, energy, health, tech, utilities) and each sat on one of floors 2 to 6;
+  no two shared a desk or a floor. The 2025 desk meeting notes have enough to work out the
+  rest. Which desk and floor did each analyst have? Answer as JSON:
+  {"<analyst>": {"desk": "<desk>", "floor": <number>}, ...}.
+expect:
+  # 12 clues spread over 4 meetings, with 3 notes about other things. Only one of the 14,400
+  # rotations fits, and dropping any one clue lets in more.
+  final_answer:
+    type: json
+    fields:
+      Lind.desk: {regex: '(?i)^\s*banks\s*$'}
+      Lind.floor: {numeric: {value: 6, tolerance: 0}}
+      Moreau.desk: {regex: '(?i)^\s*energy\s*$'}
+      Moreau.floor: {numeric: {value: 2, tolerance: 0}}
+      Ortiz.desk: {regex: '(?i)^\s*utilities\s*$'}
+      Ortiz.floor: {numeric: {value: 3, tolerance: 0}}
+      Sato.desk: {regex: '(?i)^\s*tech\s*$'}
+      Sato.floor: {numeric: {value: 5, tolerance: 0}}
+      Varga.desk: {regex: '(?i)^\s*health\s*$'}
+      Varga.floor: {numeric: {value: 4, tolerance: 0}}
+  tools: {required: [desk_meeting_notes]}
+budget: {max_steps: 15, max_llm_calls: 10, max_seconds: 900}
+tags: [long, logic-puzzle]

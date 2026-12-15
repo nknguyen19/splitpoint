@@ -1,0 +1,13 @@
+id: market-entry
+input: >-
+  Cedar is deciding whether to enter Dune's market, and Dune has said it will fight a big
+  entry. The game tree 'entry' has every move and payoff. If both firms act in their own
+  interest at every step, what does each do first? Answer as 'Cedar: <move>, Dune: <move>',
+  using the move names in the tree.
+expect:
+  # Working back from the end: Dune would make peace rather than keep fighting, so Cedar would
+  # stay, so fighting a big entry gains Dune less than accommodating it. The threat is empty.
+  final_answer: {type: regex, value: '(?is)cedar\W+enter[\s_-]big.*dune\W+accommodate'}
+  tools: {required: [game_node]}
+budget: {max_steps: 20, max_llm_calls: 12, max_seconds: 300}
+tags: [trap, game-theory, tree]

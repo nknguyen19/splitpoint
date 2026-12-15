@@ -1,0 +1,10 @@
+id: riskiest-region
+input: >-
+  Based on 2023's fraud cases, which region is riskiest for a new account: North, South or
+  East? Answer with the region name only.
+expect:
+  # North has the most cases; South has the most cases per open account.
+  final_answer: {type: regex, value: '(?i)^\W*south\W*$'}
+  tools: {required: [fraud_cases, accounts]}
+budget: {max_steps: 15, max_llm_calls: 12, max_seconds: 240}
+tags: [trap, base-rate]

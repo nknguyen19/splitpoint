@@ -1,0 +1,12 @@
+id: fee-war
+input: >-
+  Alder and Birch each set a fee: high, medium or low. The game 'fee_war' gives each firm's
+  profit for every pair of choices. If each firm picks what is best for itself, knowing the
+  other does the same, what fees do they end up with? Answer as 'Alder: <fee>, Birch: <fee>'.
+expect:
+  # Birch's medium is best whatever Alder does, and Alder's best answer to it is medium.
+  # Both high pays more, but either firm gains by cutting.
+  final_answer: {type: regex, value: '(?is)alder\W+medium.*birch\W+medium'}
+  tools: {required: [payoffs]}
+budget: {max_steps: 10, max_llm_calls: 8, max_seconds: 240}
+tags: [trap, game-theory]

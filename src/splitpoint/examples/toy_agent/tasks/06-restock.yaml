@@ -1,0 +1,7 @@
+id: restock
+input: We want 200 aurora lamps in stock. How many more do we need to order?
+expect:
+  final_answer: {type: numeric, value: 68, tolerance: 0}
+  tools: {required: [lookup]}
+budget: {max_steps: 12, max_llm_calls: 12, max_seconds: 180}
+tags: [multi-step]

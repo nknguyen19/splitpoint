@@ -1,0 +1,19 @@
+id: payout-route
+input: >-
+  Treasury must move $25,000,000 from the 'fund_ops' account to the 'lp_payouts' account,
+  through any chain of Northwind's accounts, never visiting an account twice. On each
+  transfer the receiving account gets the amount sent minus the percentage fee (on the
+  amount sent) and minus the fixed fee. Which route lands the most money in lp_payouts?
+  Answer as JSON: {"route": "fund_ops > ... > lp_payouts", "arrives_usd": <number>}.
+expect:
+  # 12 accounts, 115 routes, found one account at a time. Best: six hops, $24,955,030.14.
+  # The next, $3,502 behind, is the three-hop fund_ops > teal_bank > maple_fx > lp_payouts,
+  # which also has the lowest fixed fees.
+  final_answer:
+    type: json
+    fields:
+      route: {regex: '(?i)^\W*fund_ops\W+teal_bank\W+spruce_clearing\W+pine_bank\W+rowan_trust\W+maple_fx\W+lp_payouts\W*$'}
+      arrives_usd: {numeric: {value: 24955030.14, tolerance: 5}}
+  tools: {required: [transfer_options]}
+budget: {max_steps: 40, max_llm_calls: 30, max_seconds: 900}
+tags: [long, search, graph]

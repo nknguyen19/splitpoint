@@ -1,0 +1,4 @@
+backend: claude_code   # or api (per-token billing; needs a Claude API credential)
+model: claude-sonnet-5-5
+effort: medium
+fallbacks: true        # api backend only

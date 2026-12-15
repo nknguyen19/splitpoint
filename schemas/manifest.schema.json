@@ -1,0 +1,144 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "label": {
+      "title": "Label",
+      "type": "string"
+    },
+    "agent": {
+      "title": "Agent",
+      "type": "string"
+    },
+    "config": {
+      "additionalProperties": true,
+      "title": "Config",
+      "type": "object"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model"
+    },
+    "effort": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Effort"
+    },
+    "metadata": {
+      "additionalProperties": true,
+      "title": "Metadata",
+      "type": "object"
+    },
+    "k": {
+      "title": "K",
+      "type": "integer"
+    },
+    "concurrency": {
+      "default": 1,
+      "title": "Concurrency",
+      "type": "integer"
+    },
+    "tasks": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "task id -> sha256 of its task file",
+      "title": "Tasks",
+      "type": "object"
+    },
+    "tasks_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "where the tasks were loaded from",
+      "title": "Tasks Path"
+    },
+    "splitpoint_version": {
+      "title": "Splitpoint Version",
+      "type": "string"
+    },
+    "git_sha": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Git Sha"
+    },
+    "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+    },
+    "ended_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ended At"
+    },
+    "aborted": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "why the run stopped early; such a run is incomplete",
+      "title": "Aborted"
+    }
+  },
+  "required": [
+    "run_id",
+    "label",
+    "agent",
+    "k",
+    "tasks",
+    "splitpoint_version",
+    "started_at"
+  ],
+  "title": "RunManifest",
+  "type": "object"
+}

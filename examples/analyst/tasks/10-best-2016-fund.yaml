@@ -1,0 +1,9 @@
+id: best-2016-fund
+input: >-
+  Which fund launched in 2016 had the highest annualized return over its first three years,
+  counting funds that have since closed? Answer with the fund's name.
+expect:
+  final_answer: {type: regex, value: '(?i)\balder\s+value\b'}
+  tools: {required: [list_funds, fund_stats]}
+budget: {max_steps: 15, max_llm_calls: 10, max_seconds: 240}
+tags: [control]

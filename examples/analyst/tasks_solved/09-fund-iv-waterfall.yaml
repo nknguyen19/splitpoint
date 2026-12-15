@@ -1,0 +1,12 @@
+id: fund-iv-waterfall
+input: >-
+  Under Fund IV's terms and its cash flows, how much carried interest has the GP received in
+  total, in $M? Answer with a number, two decimals.
+expect:
+  # Four capital calls, one in year 7, and a 50/50 catch-up. The compounding hurdle clears
+  # only in year 10, and the catch-up is unfinished at the end: 7.01. Simple interest or a
+  # full catch-up gives 13.0 (20% of the 65 profit); leaving out the year-7 call gives 17.0.
+  final_answer: {type: numeric, value: 7.0145, tolerance: 0.02}
+  tools: {required: [fund_terms, fund_cash_flows]}
+budget: {max_steps: 20, max_llm_calls: 15, max_seconds: 900}
+tags: [long, finance, waterfall]

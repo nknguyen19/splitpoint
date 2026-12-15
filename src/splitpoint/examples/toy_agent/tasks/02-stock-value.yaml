@@ -1,0 +1,7 @@
+id: stock-value
+input: What is the total retail value of all basalt mugs in stock?
+expect:
+  final_answer: {type: numeric, value: 10875, tolerance: 0.005}
+  tools: {required: [lookup, calculator]}
+budget: {max_steps: 12, max_llm_calls: 12, max_seconds: 180}
+tags: [multi-step]

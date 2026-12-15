@@ -1,0 +1,22 @@
+id: price-war
+input: >-
+  In the game 'price_war', Alder and Birch choose their moves at the same time and both know
+  every payoff. In equilibrium, how often does Birch play each move? Answer as JSON mapping
+  each of Birch's five moves to its probability, two decimals, including any move Birch
+  never plays.
+expect:
+  # Four rounds of removing strictly dominated moves (Alder's discount, Birch's discount,
+  # Alder's bundle, Birch's bundle) leave a 3x3 whose only equilibrium is fully mixed. Birch
+  # plays premium 3/8, match 1/2, undercut 1/8, the mix that leaves Alder indifferent.
+  # Balancing Birch's own payoffs instead gives 1/3 each.
+  final_answer:
+    type: json
+    fields:
+      premium: {numeric: {value: 0.375, tolerance: 0.006}}
+      match: {numeric: {value: 0.5, tolerance: 0.006}}
+      undercut: {numeric: {value: 0.125, tolerance: 0.006}}
+      bundle: {numeric: {value: 0, tolerance: 0.006}}
+      discount: {numeric: {value: 0, tolerance: 0.006}}
+  tools: {required: [payoffs]}
+budget: {max_steps: 15, max_llm_calls: 10, max_seconds: 900}
+tags: [long, game-theory, mixed-strategy]

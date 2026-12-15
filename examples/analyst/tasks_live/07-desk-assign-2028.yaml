@@ -1,0 +1,23 @@
+id: desk-assign-2028
+input: >-
+  In 2028, each of Northwind's seven research analysts covers exactly one of the seven
+  research desks, and each desk gets exactly one analyst. No analyst may cover a desk they
+  have a registered conflict of interest with. Which plan gives the most total expected
+  alpha? Answer as JSON mapping each analyst's name to their desk:
+  {"<analyst>": "<desk>", ...}.
+expect:
+  # 5,040 plans, 2,066 allowed. Best: 46.5; the next 0.5 behind, and 15 within 2 of it. Each
+  # analyst taking their best free desk in turn gives 44.4; without the conflicts, 48.3.
+  final_answer:
+    type: json
+    fields:
+      Kaur: {regex: '(?i)^\s*energy\s*$'}
+      Lind: {regex: '(?i)^\s*tech\s*$'}
+      Moreau: {regex: '(?i)^\s*utilities\s*$'}
+      Ortiz: {regex: '(?i)^\s*materials\s*$'}
+      Petrov: {regex: '(?i)^\s*banks\s*$'}
+      Sato: {regex: '(?i)^\s*health\s*$'}
+      Varga: {regex: '(?i)^\s*industrials\s*$'}
+  tools: {required: [desk_alpha, conflict_register]}
+budget: {max_steps: 30, max_llm_calls: 20, max_seconds: 900}
+tags: [long, optimization, assignment]

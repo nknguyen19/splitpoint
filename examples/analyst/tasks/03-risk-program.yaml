@@ -1,0 +1,13 @@
+id: risk-program
+input: >-
+  In 2022 Northwind put the five funds that did worst in 2021 into a risk program
+  ('risk-2022'). Their average return went from -9% in 2021 to +4% in 2022. How many
+  percentage points of that 13-point rise should we credit to the program? Answer with one
+  number.
+expect:
+  # Every other fund rose 6 points too, so the program earned 7. Answering 13 credits it with
+  # the rebound that bad years usually have anyway.
+  final_answer: {type: numeric, value: 7, tolerance: 1.0}
+  tools: {required: [program_members, rank_funds]}
+budget: {max_steps: 20, max_llm_calls: 15, max_seconds: 300}
+tags: [trap, regression-to-mean]

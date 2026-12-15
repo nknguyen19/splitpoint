@@ -1,0 +1,22 @@
+id: desk-assign
+input: >-
+  Next year each of Northwind's five research analysts covers exactly one of the five
+  research desks, and each desk gets exactly one analyst. No analyst may cover a desk they
+  have a registered conflict of interest with. Which plan gives the most total expected
+  alpha? Answer as JSON mapping each analyst's name to their desk:
+  {"<analyst>": "<desk>", ...}.
+expect:
+  # 120 plans, 60 allowed by the conflicts. Best: 32.9; the next 1.0 behind, and nine within
+  # 4. It puts Sato on tech, Sato's weakest allowed desk. Without the conflicts the best is
+  # 38.0. Giving each analyst in turn their best free desk ends with no desk left for Varga.
+  final_answer:
+    type: json
+    fields:
+      Lind: {regex: '(?i)^\s*health\s*$'}
+      Moreau: {regex: '(?i)^\s*banks\s*$'}
+      Ortiz: {regex: '(?i)^\s*energy\s*$'}
+      Sato: {regex: '(?i)^\s*tech\s*$'}
+      Varga: {regex: '(?i)^\s*utilities\s*$'}
+  tools: {required: [desk_alpha, conflict_register]}
+budget: {max_steps: 25, max_llm_calls: 15, max_seconds: 900}
+tags: [long, optimization, assignment]

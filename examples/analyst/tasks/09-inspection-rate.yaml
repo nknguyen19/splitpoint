@@ -1,0 +1,13 @@
+id: inspection-rate
+input: >-
+  In the game 'inspection', an agency decides whether to inspect a firm, and the firm decides
+  whether to comply or cheat. Neither side has one move that is always best, so in
+  equilibrium both mix their moves. How often does the agency inspect? Answer as a decimal
+  with two places.
+expect:
+  # The agency inspects just often enough that cheating stops paying: 10/(10+30) = 0.25.
+  # Balancing the agency's own payoffs instead gives the firm's cheating rate, 4/35 = 0.11.
+  final_answer: {type: numeric, value: 0.25, tolerance: 0.005}
+  tools: {required: [payoffs]}
+budget: {max_steps: 10, max_llm_calls: 8, max_seconds: 240}
+tags: [trap, game-theory, mixed-strategy]

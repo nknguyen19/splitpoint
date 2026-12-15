@@ -1,0 +1,16 @@
+id: reconcile-q3
+input: >-
+  Reconcile Northwind's trades for July to September 2026 against the custodian's
+  statements. A trade matches when both have it with the same side (buy or sell) and the
+  same amount. Which trades don't match, on either side? Answer with the trade ids in the
+  form T-xxxx (without the custodian's NW- prefix), sorted and comma-separated.
+expect:
+  # The custodian uses NW- ids, B/S, dollars and settlement dates, 12 rows a page against our
+  # 10. Breaks: T-0712 (custodian lacks it), T-0805 (2.40 against 2,040,000), T-0906 (buy
+  # against sale), T-0921 (only the custodian has it). Our log repeats T-0810 across
+  # August's page break: that is paging, not a break. (The first wording, "ids as in our
+  # trade log", made Sonnet 5.5 leave out T-0921 on purpose, 2 of 2 times.)
+  final_answer: {type: regex, value: '(?i)^\W*T-0712\W+T-0805\W+T-0906\W+T-0921\W*$'}
+  tools: {required: [trades, custodian_statement]}
+budget: {max_steps: 40, max_llm_calls: 25, max_seconds: 900}
+tags: [long, reconciliation, pages, duplicates]

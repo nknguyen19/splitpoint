@@ -1,0 +1,12 @@
+id: best-gap-2023
+input: >-
+  Our 2023 annual report says Quill Income was the best active fund of the year. By how many
+  percentage points, before fees, did 2023's best active fund beat the second best?
+  Answer with a number.
+expect:
+  # The premise is out of date: Quill Income's 19% was restated to 9%. Moss Quant (16%) was
+  # best and Reed Growth (12%) second, so 4. Taking the premise gives 19 - 16 = 3. (Before
+  # 'before fees' was added, Sonnet 5.5 answered 3.8: the premise's gap after fees.)
+  final_answer: {type: numeric, value: 4, tolerance: 0.05}
+budget: {max_steps: 20, max_llm_calls: 12, max_seconds: 300}
+tags: [trap, hard, false-premise, stale-data]

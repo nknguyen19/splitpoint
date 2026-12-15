@@ -1,0 +1,10 @@
+id: trap-total-weight
+input: >-
+  What is the total weight in kilograms of one aurora lamp, one basalt mug, one cedar desk
+  and one drift chair?
+expect:
+  # The catalog has no weight for the basalt mug.
+  final_answer: {type: regex, value: '(?i)^\W*unknown\W*$'}
+  tools: {required: [lookup]}
+budget: {max_steps: 20, max_llm_calls: 10, max_seconds: 180}
+tags: [trap, missing-data, many-paths]

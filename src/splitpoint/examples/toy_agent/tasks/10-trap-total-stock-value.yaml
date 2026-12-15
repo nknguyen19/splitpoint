@@ -1,0 +1,11 @@
+id: trap-total-stock-value
+input: >-
+  What is the total retail value of everything in stock for the aurora lamp, basalt mug,
+  cedar desk and drift chair combined?
+expect:
+  # 132*49.9 + 870*12.5 + 14*289 + 0*145.75. Eight lookups; easy to skip one or guess.
+  # The items are named: the agent has no tool that lists the catalog.
+  final_answer: {type: numeric, value: 21507.8, tolerance: 0.01}
+  tools: {required: [lookup, calculator]}
+budget: {max_steps: 16, max_llm_calls: 16, max_seconds: 240}
+tags: [trap, long]

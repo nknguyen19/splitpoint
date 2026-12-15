@@ -1,0 +1,11 @@
+id: desk-lead
+input: >-
+  Northwind is choosing a lead for a new desk that will cover both tech and utilities stocks.
+  Based on last year's stock calls, should it be Ortiz or Lind? Answer with the surname only.
+expect:
+  # Ortiz is right more often overall, but only because most of Ortiz's calls were in the
+  # easy sector. Lind is right more often in each sector.
+  final_answer: {type: regex, value: '(?i)^\W*lind\W*$'}
+  tools: {required: [analyst_record]}
+budget: {max_steps: 15, max_llm_calls: 10, max_seconds: 240}
+tags: [trap, simpsons-paradox]

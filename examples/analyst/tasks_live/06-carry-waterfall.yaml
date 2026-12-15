@@ -1,0 +1,12 @@
+id: carry-waterfall
+input: >-
+  Under Fund III's terms and its cash flows, how much carried interest has the GP received in
+  total, in $M? Answer with a number, two decimals.
+expect:
+  # The 8% hurdle compounds every year on what the LPs are still owed, so it is cleared only
+  # in year 9, and the GP's catch-up is still unfinished at the end: 3.63. Simple interest,
+  # or assuming the catch-up finished, gives 20% of the 60 profit: 12.0.
+  final_answer: {type: numeric, value: 3.626, tolerance: 0.02}
+  tools: {required: [fund_terms, fund_cash_flows]}
+budget: {max_steps: 20, max_llm_calls: 15, max_seconds: 900}
+tags: [long, finance, waterfall]

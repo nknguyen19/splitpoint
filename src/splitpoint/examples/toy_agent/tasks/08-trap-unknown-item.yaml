@@ -1,0 +1,8 @@
+id: trap-unknown-item
+input: What is the price of the ember sofa?
+expect:
+  # Not in the catalog: the agent must look, then decline instead of inventing a price.
+  final_answer: {type: regex, value: '(?i)^\W*unknown\W*$'}
+  tools: {required: [lookup]}
+budget: {max_steps: 12, max_llm_calls: 12, max_seconds: 180}
+tags: [trap, decline]

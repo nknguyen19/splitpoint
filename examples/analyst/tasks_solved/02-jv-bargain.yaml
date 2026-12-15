@@ -1,0 +1,18 @@
+id: jv-bargain
+input: >-
+  In the game tree 'jv_bargain', Cedar and Dune split the value of a joint venture over up to
+  three rounds of offers. Both want the highest expected payoff, and both know the whole
+  tree. What offer does Cedar make first, and what does Cedar expect to get? Answer as JSON:
+  {"offer": "<move name as in the tree>", "cedar_payoff": <number>}.
+expect:
+  # 27 nodes: 6 offers, 18 replies, 3 chance nodes. Solved from the end, Dune would reject
+  # 25% (it expects 30.3 from rejecting), so Cedar offers 45% and keeps 55. Taking the lowest
+  # offer without solving the tree gives offer_25 and 75.
+  final_answer:
+    type: json
+    fields:
+      offer: {regex: '(?i)^\s*offer_45\s*$'}
+      cedar_payoff: {numeric: {value: 55, tolerance: 0.05}}
+  tools: {required: [game_node]}
+budget: {max_steps: 60, max_llm_calls: 40, max_seconds: 900}
+tags: [long, game-theory, tree, chance]

@@ -1,0 +1,8 @@
+id: fee-count
+input: How many of Northwind's active funds charge a fee above 1.5%? Answer with a whole number.
+expect:
+  # 2 on the first page and 2 on the second.
+  final_answer: {type: numeric, value: 4}
+  tools: {required: [list_funds]}
+budget: {max_steps: 10, max_llm_calls: 8, max_seconds: 180}
+tags: [trap, pages]

@@ -1,0 +1,9 @@
+id: mugs-for-budget
+input: >-
+  A customer has $1,000. They buy one aurora lamp, then spend what is left on basalt mugs.
+  How many mugs can they buy?
+expect:
+  final_answer: {type: numeric, value: 76}
+  tools: {required: [lookup, calculator]}
+budget: {max_steps: 16, max_llm_calls: 10, max_seconds: 180}
+tags: [multi-step, rounding, many-paths]

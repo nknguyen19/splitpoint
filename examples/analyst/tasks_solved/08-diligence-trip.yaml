@@ -1,0 +1,18 @@
+id: diligence-trip
+input: >-
+  An analyst must visit the fund managers in Dublin, Frankfurt, Madrid, Milan, Stockholm and
+  Zurich on one trip that starts and ends in London, flying between cities and visiting each
+  city once. In which order should they go to pay the least in fares, and what is the total?
+  Answer as JSON: {"route": "London > ... > London", "fares_usd": <number>}.
+expect:
+  # 360 round trips (720 counting each one in both directions). Cheapest: $1,130, in either
+  # direction; the next is $15 more, and 11 others are within 6%. Always flying to the
+  # cheapest next city gives $1,260.
+  final_answer:
+    type: json
+    fields:
+      route: {regex: '(?i)^\W*london\W+madrid\W+frankfurt\W+dublin\W+stockholm\W+milan\W+zurich\W+london\W*$|^\W*london\W+zurich\W+milan\W+stockholm\W+dublin\W+frankfurt\W+madrid\W+london\W*$'}
+      fares_usd: {numeric: {value: 1130, tolerance: 0.5}}
+  tools: {required: [flight_fares]}
+budget: {max_steps: 20, max_llm_calls: 15, max_seconds: 900}
+tags: [long, search, route]

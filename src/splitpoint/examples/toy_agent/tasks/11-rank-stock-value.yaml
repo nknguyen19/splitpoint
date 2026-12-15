@@ -1,0 +1,9 @@
+id: rank-stock-value
+input: >-
+  Rank the aurora lamp, basalt mug, cedar desk and drift chair by stock value (price times
+  stock), highest first. Reply with the four names in order, separated by commas.
+expect:
+  final_answer: {type: regex, value: '(?is)basalt[\s-]mug.*aurora[\s-]lamp.*cedar[\s-]desk.*drift[\s-]chair'}
+  tools: {required: [lookup, calculator]}
+budget: {max_steps: 30, max_llm_calls: 12, max_seconds: 240}
+tags: [multi-step, compare, many-paths]

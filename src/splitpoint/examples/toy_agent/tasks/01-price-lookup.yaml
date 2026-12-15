@@ -1,0 +1,7 @@
+id: price-lookup
+input: What is the price of the aurora lamp?
+expect:
+  final_answer: {type: numeric, value: 49.9, tolerance: 0.005}
+  tools: {required: [lookup]}
+budget: {max_steps: 12, max_llm_calls: 12, max_seconds: 180}
+tags: [single-step]

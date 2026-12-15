@@ -1,0 +1,144 @@
+{
+  "$defs": {
+    "SampleScores": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "sample_index": {
+          "title": "Sample Index",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "error",
+            "budget_exceeded"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/ScoreResult"
+          },
+          "title": "Results",
+          "type": "array"
+        }
+      },
+      "required": [
+        "task_id",
+        "sample_index",
+        "status",
+        "results"
+      ],
+      "title": "SampleScores",
+      "type": "object"
+    },
+    "ScoreResult": {
+      "additionalProperties": false,
+      "description": "One check on one trace. `scorer` names the check, e.g. `final_answer.total`.",
+      "properties": {
+        "scorer": {
+          "title": "Scorer",
+          "type": "string"
+        },
+        "passed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None: not scored, e.g. a judge check with no saved verdict",
+          "title": "Passed"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "step_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "the step that caused a failure",
+          "title": "Step Index"
+        }
+      },
+      "required": [
+        "scorer",
+        "passed"
+      ],
+      "title": "ScoreResult",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "tasks_path": {
+      "title": "Tasks Path",
+      "type": "string"
+    },
+    "scored_at": {
+      "format": "date-time",
+      "title": "Scored At",
+      "type": "string"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    },
+    "samples": {
+      "items": {
+        "$ref": "#/$defs/SampleScores"
+      },
+      "title": "Samples",
+      "type": "array"
+    }
+  },
+  "required": [
+    "run_id",
+    "tasks_path",
+    "scored_at",
+    "samples"
+  ],
+  "title": "RunScores",
+  "type": "object"
+}

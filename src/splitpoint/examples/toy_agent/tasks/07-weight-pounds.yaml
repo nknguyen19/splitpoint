@@ -1,0 +1,8 @@
+id: weight-pounds
+input: How much does a cedar desk weigh in pounds?
+expect:
+  # 38.2 kg x 2.20462 lb/kg; the catalog has kg only, so the agent must convert.
+  final_answer: {type: numeric, value: 84.2166, tolerance: 0.05}
+  tools: {required: [lookup, calculator]}
+budget: {max_steps: 12, max_llm_calls: 12, max_seconds: 180}
+tags: [multi-step, units]

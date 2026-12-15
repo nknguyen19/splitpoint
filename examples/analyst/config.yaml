@@ -1,0 +1,3 @@
+backend: claude_code   # or simulated (no model calls; see simulated.py)
+model: claude-sonnet-5-5
+effort: medium

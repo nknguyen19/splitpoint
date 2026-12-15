@@ -1,0 +1,13 @@
+id: pe-irr
+input: >-
+  What is the IRR of Northwind's private-equity book since its first deal? Count each company
+  still held as if sold at its current value on the valuation date. Use the actual dates of
+  the cash flows, with 365-day years. Answer in percent with one decimal, number only.
+expect:
+  # 8 investments, 2 exits and 2 write-offs in the deal log, plus 4 held companies worth 116
+  # on 2026-09-30: IRR 2.74%. Treating every cash flow as falling on 1 January of its year
+  # gives 2.9%; counting only the companies still held gives 3.6%.
+  final_answer: {type: numeric, value: 2.742, tolerance: 0.05}
+  tools: {required: [pe_deal_log, pe_holdings]}
+budget: {max_steps: 40, max_llm_calls: 30, max_seconds: 900}
+tags: [long, finance, iteration]

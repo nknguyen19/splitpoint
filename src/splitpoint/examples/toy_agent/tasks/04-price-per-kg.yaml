@@ -1,0 +1,7 @@
+id: price-per-kg
+input: Which costs more per kilogram, the cedar desk or the drift chair?
+expect:
+  final_answer: {type: regex, value: '(?i)\bdrift[\s-]chair\b'}
+  tools: {required: [lookup, calculator]}
+budget: {max_steps: 12, max_llm_calls: 12, max_seconds: 180}
+tags: [multi-step, compare]
