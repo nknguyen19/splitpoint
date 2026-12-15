@@ -8,12 +8,12 @@ luck would make it.
 
 ![splitpoint check: v2 with a planted bug fails, named at the lookup that changed](docs/demo.svg)
 
-**Status: 0.1.** Not on PyPI yet: install from a clone with `pip install .`.
+**Status: 0.1.** Not on PyPI yet: `pip install git+https://github.com/nknguyen19/splitpoint`.
 
 ## Try it in a minute
 
 ```bash
-pip install splitpoint        # until the release: pip install . in a checkout
+pip install git+https://github.com/nknguyen19/splitpoint
 splitpoint demo
 ```
 

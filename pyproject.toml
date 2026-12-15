@@ -13,6 +13,9 @@ dependencies = [
     "typer>=0.12",
 ]
 
+[project.urls]
+Repository = "https://github.com/nknguyen19/splitpoint"
+
 [project.optional-dependencies]
 # Only the example agents call a model; the harness itself never imports a provider SDK.
 anthropic = ["anthropic>=0.80"]
