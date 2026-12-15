@@ -22,10 +22,14 @@ def serve(
     handler: ToolHandler,
     *,
     name: str = "tools",
+    instructions: str | None = None,
     stdin: TextIO | None = None,
     stdout: TextIO | None = None,
 ) -> None:
-    """Answer MCP requests until stdin closes. `tools` use the Messages API shape (input_schema)."""
+    """Answer MCP requests until stdin closes. `tools` use the Messages API shape (input_schema).
+
+    `instructions` go to the client at initialize; Claude Code puts them in the model's context.
+    """
     stdin = stdin or sys.stdin
     stdout = stdout or sys.stdout
     listed = [
@@ -53,6 +57,8 @@ def serve(
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": name, "version": "1"},
             }
+            if instructions is not None:
+                result["instructions"] = instructions
         elif method == "tools/list":
             result = {"tools": listed}
         elif method == "tools/call":

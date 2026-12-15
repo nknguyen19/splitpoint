@@ -220,12 +220,13 @@ def test_toy_agent_uses_claude_code_by_default(tmp_path):
     assert [t["name"] for t in json.loads(out.stdout)["result"]["tools"]] == list(server.tools)
 
 
-def rpc(*msgs) -> list[dict]:
+def rpc(*msgs, instructions=None) -> list[dict]:
     out = io.StringIO()
     serve(
         TOOLS,
         handle,
         name="toy",
+        instructions=instructions,
         stdin=io.StringIO("".join(json.dumps(m) + "\n" for m in msgs)),
         stdout=out,
     )
@@ -258,6 +259,13 @@ def test_mcp_server_speaks_the_tools_subset():
     assert ok["result"]["isError"] is False
     assert bad["result"]["isError"] is True  # bad input reaches the model as an error, not a crash
     assert unknown["error"]["code"] == -32601
+    assert "instructions" not in init["result"]
+
+
+def test_mcp_server_can_send_instructions_for_the_model():
+    hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
+    [init] = rpc(hello, instructions="Price questions: look the item up first.")
+    assert init["result"]["instructions"] == "Price questions: look the item up first."
 
 
 def submit_run(*submits: tuple[dict, bool]) -> list[dict]:
