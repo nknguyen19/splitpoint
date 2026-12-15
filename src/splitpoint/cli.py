@@ -324,7 +324,7 @@ def agreement(
     try:
         run_dir = resolve_run(run, runs_dir)
         a = judges.agreement(run_dir, sheet or run_dir / judges.SHEET)
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, ValueError) as exc:
         console.print(f"[red]error:[/] {exc}")
         raise typer.Exit(EXIT_HARNESS) from exc
     if a.n == 0:

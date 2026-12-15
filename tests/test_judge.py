@@ -223,3 +223,23 @@ def test_label_sheet_hides_the_verdict_and_agreement_reads_it(tmp_path, tasks):
     a = agreement(r, sheet)
     assert (a.n, a.agreed, a.unlabelled) == (1, 0, 0)
     assert a.disagreements[0][:3] == ("order-total", "the whole answer", "fail")
+
+
+def test_agreement_refuses_a_sheet_an_editor_rewrote(tmp_path, tasks):
+    r = run(tmp_path, tasks, "v1", k=2)
+    judge_run(r, ask_model=Model())
+    sheet = tmp_path / "labels.csv"
+    label_sheet(r, sheet)
+    [header, row] = list(csv.reader(sheet.open(newline="")))
+    row[-1] = "pass"
+
+    padded = tmp_path / "padded.csv"  # an editor aligned the columns
+    padded.write_text(",".join(h.ljust(12) for h in header) + "\n" + ",".join(row) + "\n")
+    with pytest.raises(ValueError, match="no `id`, `label` column"):
+        agreement(r, padded)
+
+    unquoted = tmp_path / "unquoted.csv"  # an editor dropped the quotes around a comma
+    row[header.index("part")] += ", and more"
+    unquoted.write_text(",".join(header) + "\n" + ",".join(row) + "\n")
+    with pytest.raises(ValueError, match="line 2 has 10 fields, the header 9"):
+        agreement(r, unquoted)

@@ -16,6 +16,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NoReturn
 
 from pydantic import BaseModel
 
@@ -259,7 +260,17 @@ def agreement(run_dir: Path, sheet: Path) -> Agreement:
     verdicts = load(run_dir, run_dir).verdicts
     pairs, disagreements, unlabelled = [], [], 0
     with sheet.open(newline="") as f:
-        for row in csv.DictReader(f):
+        reader = csv.reader(f)
+        header = next(reader, [])
+        if missing := sorted({"id", "label"} - set(header)):
+            _not_as_written(sheet, f"no {', '.join(f'`{c}`' for c in missing)} column")
+        for fields in reader:
+            if len(fields) != len(header):
+                _not_as_written(
+                    sheet,
+                    f"line {reader.line_num} has {len(fields)} fields, the header {len(header)}",
+                )
+            row = dict(zip(header, fields, strict=True))
             label = row["label"].strip().lower()
             if label not in ("pass", "fail") or row["id"] not in verdicts:
                 unlabelled += 1
@@ -271,6 +282,14 @@ def agreement(run_dir: Path, sheet: Path) -> Agreement:
     n = len(pairs)
     agreed = sum(a == b for a, b in pairs)
     return Agreement(n, agreed, _kappa(pairs), disagreements, unlabelled)
+
+
+def _not_as_written(sheet: Path, problem: str) -> NoReturn:
+    raise ValueError(
+        f"{sheet} is not as `splitpoint labels` wrote it: {problem}. An editor may have padded "
+        "the columns or dropped the quotes around text with commas. Label a fresh copy from "
+        "`splitpoint labels RUN --out FILE`, in a spreadsheet app or a plain text editor."
+    )
 
 
 def _kappa(pairs: list[tuple[bool, bool]]) -> float | None:
