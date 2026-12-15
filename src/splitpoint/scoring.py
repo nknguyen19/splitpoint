@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from splitpoint import judge
-from splitpoint.judge import Judging, RubricMissing
+from splitpoint.judge import Judging, RubricError
 from splitpoint.paths import MISSING, items, read_path
 from splitpoint.runner import LoadedTask, load_tasks
 from splitpoint.schema import (
@@ -68,7 +68,9 @@ def score_final_answer(
     text = trace.final_answer
     if spec.type == "judge":
         assert spec.rubric is not None
-        return [_judged("final_answer", spec.rubric, task_input, text, None, text, judging, at)]
+        return [
+            _judged("final_answer", spec.rubric, task_input, text, None, text, trace, judging, at)
+        ]
     if spec.type != "json":
         ok, why = _match_text(spec, text)
         return [_result("final_answer", ok, why, at)]
@@ -86,7 +88,7 @@ def score_final_answer(
         elif check.kind == "judge":
             assert check.judge is not None
             part = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
-            out.append(_judged(name, check.judge, task_input, text, path, part, judging, at))
+            out.append(_judged(name, check.judge, task_input, text, path, part, trace, judging, at))
         else:
             ok, why = _field_check(check, value)
             out.append(_result(name, ok, why, at))
@@ -100,14 +102,15 @@ def _judged(
     answer: str,
     path: str | None,
     part: str,
+    trace: Trace,
     judging: Judging | None,
     at: int | None,
 ) -> ScoreResult:
     if judging is None:
         return _skip(name, "not judged: scored without the run's verdicts")
     try:
-        verdict = judging.lookup(rubric, task_input, answer, path, part)
-    except RubricMissing as exc:
+        verdict = judging.lookup(rubric, task_input, answer, path, part, _calls(trace))
+    except RubricError as exc:
         return _skip(name, str(exc))
     if verdict is None:
         return _skip(name, "not judged yet: run `splitpoint judge`")

@@ -268,7 +268,7 @@ def judge_run(
 def _judge(run_dir: Path, tasks: Path | None, ask: judges.AskModel, concurrency: int) -> None:
     try:
         result = judges.judge_run(run_dir, tasks, ask, concurrency)
-    except (judges.RubricMissing, ValueError, FileNotFoundError) as exc:
+    except (judges.RubricError, ValueError, FileNotFoundError) as exc:
         console.print(f"[red]error:[/] {exc}")
         raise typer.Exit(EXIT_HARNESS) from exc
     passed = sum(v.passed for v in result.judged)

@@ -150,10 +150,21 @@ grounding:
 
 **`judge`.** The judge always sees the task input and the whole answer. The path names the part it grades, and the rubric says how. To grade several parts at once, put one judge check on their common parent, such as `actions: {judge: rubrics/actions.md}`.
 
+**A rubric can let the judge see what the tools returned.** Start the rubric file with this front matter:
+
+```markdown
+---
+sees: tool_results
+---
+Pass if every fact in the finding is something a tool returned. ...
+```
+
+The judge then also gets the sample's tool calls, in order: each one's name, its normalized arguments, its result, and whether it was an error. Use it when the rubric asks whether the answer is supported by what the agent saw, which the answer alone cannot show. Other rubrics are unchanged. The front matter can say nothing else. Long tool results make a long prompt: the prompt reaches `claude` as one command-line argument, and Linux caps one argument at 128 KiB.
+
 - **Only `splitpoint judge RUN` calls the model** (or `run --judge`). It asks `claude-sonnet-5-5` at effort medium, through headless Claude Code with no tools, for a pass or fail and a reason. `--model` and `--effort` change that.
-- **Verdicts are saved in the run folder** (`judgements.json`), keyed by what the judge saw: the rubric text, the task input, the whole answer and the path. `score`, `diff` and `check` read them and never call a model. Judging again asks only for checks with no verdict; a changed rubric or answer needs a new one. Samples with the same answer share one verdict.
-- **A missing rubric file** stops `splitpoint judge` before any model call (exit 2).
-- **`splitpoint labels RUN`** writes judged checks to a sheet with the verdicts hidden, for you to label. Each row shows what the judge saw: the rubric's file, the task's question, the graded part and the whole answer. Grade the part by that rubric, as the judge did. `agreement` refuses a sheet whose columns an editor changed, such as by padding them or dropping quotes. **`splitpoint agreement RUN`** then reports how often the judge agrees with you, and Cohen's kappa: agreement beyond what chance would give.
+- **Verdicts are saved in the run folder** (`judgements.json`), keyed by what the judge saw: the rubric text, the task input, the whole answer and the path, plus the tool results when the rubric asks for them. `score`, `diff` and `check` read them and never call a model. Judging again asks only for checks with no verdict; a changed rubric or answer needs a new one. Samples with the same answer share one verdict.
+- **A missing rubric file, or front matter other than `sees: tool_results`,** stops `splitpoint judge` before any model call (exit 2). `score`, `diff` and `check` leave that check unscored and say why.
+- **`splitpoint labels RUN`** writes judged checks to a sheet with the verdicts hidden, for you to label. Each row shows what the judge saw: the rubric's file, the task's question, the graded part, the whole answer, and the tool results if the rubric asks for them. Grade the part by that rubric, as the judge did. `agreement` refuses a sheet whose columns an editor changed, such as by padding them or dropping quotes. **`splitpoint agreement RUN`** then reports how often the judge agrees with you, and Cohen's kappa: agreement beyond what chance would give.
 
 **`step_keys.yaml` (optional).** This file sits next to the tasks. For each tool it lists the args that form the step key. Any other arg counts as detail: the diff shows it but does not compare it. With no entry, every arg is part of the key.
 

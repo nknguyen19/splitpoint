@@ -1,6 +1,7 @@
 """The judge check, with a stand-in model: no `claude` process runs."""
 
 import csv
+import hashlib
 import json
 import shutil
 
@@ -10,15 +11,17 @@ from splitpoint import HarnessAbort, Recorder, gate
 from splitpoint.adapters.claude_code import StreamParser
 from splitpoint.judge import (
     FILE,
+    Ask,
     Judging,
-    RubricMissing,
+    RubricError,
     Verdict,
     _kappa,
     agreement,
     judge_run,
     label_sheet,
+    render_tool_results,
 )
-from splitpoint.schema import FinalAnswerSpec
+from splitpoint.schema import FinalAnswerSpec, ToolCallStep
 from splitpoint.scoring import score_final_answer, score_run
 from tests.helpers import EXAMPLES, TOY_TASKS, make_trace, toy
 
@@ -113,9 +116,73 @@ def test_a_missing_rubric_stops_before_any_call(tmp_path, tasks):
     r = run(tmp_path, tasks, "v1", k=1)
     (tasks / "rubrics" / "total.md").unlink()
     model = Model()
-    with pytest.raises(RubricMissing, match="rubrics/total.md"):
+    with pytest.raises(RubricError, match="rubrics/total.md"):
         judge_run(r, ask_model=model)
     assert model.asks == []
+
+
+def test_a_rubric_can_ask_to_see_what_the_tools_returned(tmp_path, tasks):
+    r = run(tmp_path, tasks, "v1", k=1)
+    model = Model()
+    judge_run(r, ask_model=model)
+    plain = model.asks[0]
+    assert plain.tool_results is None and "<tool_results>" not in plain.prompt()
+
+    (tasks / "rubrics" / "total.md").write_text("---\nsees: tool_results\n---\n" + RUBRIC)
+    judge_run(r, ask_model=model)
+    ask = model.asks[1]  # a new verdict, since the judge now sees more
+    prompt = ask.prompt()
+    assert ask.key != plain.key and "sees:" not in prompt and RUBRIC in prompt
+    calls = prompt.split("<tool_results>")[1].split("</tool_results>")[0]
+    # Each call in order, with its arguments and its result.
+    assert '<call n="1" name="lookup">\nargs: {"item": "cedar-desk", "field": "price"}' in calls
+    assert 'name="calculator"' in calls and '"result": 1158.5' in calls
+    assert prompt.index("</answer>") < prompt.index("<tool_results>") < prompt.index("<rubric>")
+
+    sheet = tmp_path / "labels.csv"
+    label_sheet(r, sheet)
+    [row] = list(csv.DictReader(sheet.open()))
+    assert row["tool_results"] == ask.tool_results  # a person sees what the judge saw
+
+
+def test_tool_results_keep_their_order_and_mark_errors():
+    def call(i, name, result, is_error=False):
+        return ToolCallStep(
+            index=i,
+            turn=1,
+            elapsed_ms=0,
+            name=name,
+            args={"q": i},
+            result=result,
+            is_error=is_error,
+        )
+
+    text = render_tool_results([call(0, "find", {"rows": [1]}), call(1, "sum", "bad input", True)])
+    first, second = text.split("</call>")[:2]
+    assert '<call n="1" name="find">' in first and '"q": 0' in first and '"rows": [1]' in first
+    assert '<call n="2" name="sum" error="true">' in second and "bad input" in second
+    assert render_tool_results([]) == ""
+
+
+def test_verdict_keys_without_tool_results_are_unchanged():
+    ask = Ask("rubric", "question", "answer", None, "answer")
+    seen = json.dumps(["rubric", "question", "answer", None])
+    assert ask.key == hashlib.sha256(seen.encode()).hexdigest()[:24]  # saved verdicts stay valid
+
+
+@pytest.mark.parametrize(
+    "header", ["sees: everything", "sees: tool_results\nmodel: x", "sees: [tool_results", ""]
+)
+def test_a_bad_rubric_header_stops_before_any_call(tmp_path, tasks, header):
+    r = run(tmp_path, tasks, "v1", k=1)
+    (tasks / "rubrics" / "total.md").write_text(f"---\n{header}\n---\n{RUBRIC}")
+    model = Model()
+    with pytest.raises(RubricError, match="rubrics/total.md.*`sees: tool_results`"):
+        judge_run(r, ask_model=model)
+    assert model.asks == []
+    assert (
+        "`sees: tool_results`" in score_run(r).samples[0].results[0].reason
+    )  # skipped, saying why
 
 
 def test_a_stop_keeps_the_verdicts_so_far(tmp_path, tasks):
@@ -241,5 +308,5 @@ def test_agreement_refuses_a_sheet_an_editor_rewrote(tmp_path, tasks):
     unquoted = tmp_path / "unquoted.csv"  # an editor dropped the quotes around a comma
     row[header.index("part")] += ", and more"
     unquoted.write_text(",".join(header) + "\n" + ",".join(row) + "\n")
-    with pytest.raises(ValueError, match="line 2 has 10 fields, the header 9"):
+    with pytest.raises(ValueError, match=f"line 2 has {len(header) + 1} fields, the header"):
         agreement(r, unquoted)

@@ -11,6 +11,7 @@ import csv
 import hashlib
 import json
 import random
+import re
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -18,10 +19,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NoReturn
 
+import yaml
 from pydantic import BaseModel
 
 from splitpoint.errors import HarnessAbort
 from splitpoint.recorder import Recorder
+from splitpoint.schema import ToolCallStep
 
 MODEL = "claude-sonnet-5-5"
 EFFORT = "medium"
@@ -51,8 +54,47 @@ class Verdict(BaseModel):
     cost_usd: float | None = None  # at API list prices; nothing is billed
 
 
-class RubricMissing(Exception):
-    pass
+class RubricError(Exception):
+    """A rubric file that is missing, or whose front matter is wrong."""
+
+
+@dataclass(frozen=True)
+class Rubric:
+    text: str  # as the judge reads it, without the front matter
+    sees_tool_results: bool = False
+
+
+FRONT_MATTER = re.compile(r"---\n(.*?)\n?---\n?", re.DOTALL)
+
+
+def read_rubric(task_dir: Path, name: str) -> Rubric:
+    """A rubric file. Front matter `sees: tool_results` shows the judge what the tools returned."""
+    file = task_dir / name
+    if not file.is_file():
+        raise RubricError(f"rubric {name} not found in {task_dir}")
+    raw = file.read_text()
+    if not (m := FRONT_MATTER.match(raw)):
+        return Rubric(raw)
+    try:
+        meta = yaml.safe_load(m.group(1))
+    except yaml.YAMLError:
+        meta = None
+    if meta != {"sees": "tool_results"}:
+        raise RubricError(f"rubric {name}: its front matter may only say `sees: tool_results`")
+    return Rubric(raw[m.end() :], sees_tool_results=True)
+
+
+def render_tool_results(calls: list[ToolCallStep]) -> str:
+    """The agent's tool calls in order, each with its arguments and what it returned."""
+    out = []
+    for n, c in enumerate(calls, 1):
+        error = ' error="true"' if c.is_error else ""
+        args = json.dumps(c.args, ensure_ascii=False)
+        result = c.result if isinstance(c.result, str) else json.dumps(c.result, ensure_ascii=False)
+        out.append(
+            f'<call n="{n}" name="{c.name}"{error}>\nargs: {args}\nresult: {result}\n</call>'
+        )
+    return "\n".join(out)
 
 
 @dataclass(frozen=True)
@@ -64,18 +106,26 @@ class Ask:
     answer: str
     path: str | None  # the graded part; None grades the whole answer
     part: str  # its value, as text
+    tool_results: str | None = None  # only when the rubric asks to see them
 
     @property
     def key(self) -> str:
-        seen = json.dumps([self.rubric, self.task_input, self.answer, self.path])
-        return hashlib.sha256(seen.encode()).hexdigest()[:24]
+        seen: list[str | None] = [self.rubric, self.task_input, self.answer, self.path]
+        if self.tool_results is not None:  # left out otherwise, so saved verdicts keep their keys
+            seen.append(self.tool_results)
+        return hashlib.sha256(json.dumps(seen).encode()).hexdigest()[:24]
 
     def prompt(self) -> str:
         graded = "the whole answer" if self.path is None else f"the part at `{self.path}`"
         part = "" if self.path is None else f"\n<part path={self.path!r}>\n{self.part}\n</part>\n"
+        tools, note = "", ""
+        if self.tool_results is not None:
+            tools = f"\n<tool_results>\n{self.tool_results or '(no tool calls)'}\n</tool_results>\n"
+            note = " <tool_results> holds the agent's tool calls in order, and what each returned."
         return (
-            f"<task>\n{self.task_input}\n</task>\n\n<answer>\n{self.answer}\n</answer>\n{part}\n"
-            f"<rubric>\n{self.rubric}\n</rubric>\n\nGrade {graded} against the rubric."
+            f"<task>\n{self.task_input}\n</task>\n\n<answer>\n{self.answer}\n</answer>\n{tools}"
+            f"{part}\n<rubric>\n{self.rubric}\n</rubric>\n\n"
+            f"Grade {graded} against the rubric.{note}"
         )
 
 
@@ -88,18 +138,28 @@ class Judging:
     waiting: dict[str, Ask] = field(default_factory=dict)
     found: int = 0
     seen: list[Ask] = field(default_factory=list)  # every lookup, in order
-    missing: set[str] = field(default_factory=set)  # rubric files not found
-    _rubrics: dict[str, str] = field(default_factory=dict)
+    unusable: dict[str, str] = field(default_factory=dict)  # rubric file: why it can't be used
+    _rubrics: dict[str, Rubric] = field(default_factory=dict)
 
-    def lookup(self, rubric: str, task_input: str, answer: str, path: str | None, part: str):
+    def lookup(
+        self,
+        rubric: str,
+        task_input: str,
+        answer: str,
+        path: str | None,
+        part: str,
+        tool_calls: list[ToolCallStep],
+    ):
         """The saved verdict, or None (the check then waits for `splitpoint judge`)."""
         if rubric not in self._rubrics:
-            file = self.task_dir / rubric
-            if not file.is_file():
-                self.missing.add(rubric)
-                raise RubricMissing(f"rubric {rubric} not found in {self.task_dir}")
-            self._rubrics[rubric] = file.read_text()
-        ask = Ask(self._rubrics[rubric], task_input, answer, path, part)
+            try:
+                self._rubrics[rubric] = read_rubric(self.task_dir, rubric)
+            except RubricError as exc:
+                self.unusable[rubric] = str(exc)
+                raise
+        r = self._rubrics[rubric]
+        tools = render_tool_results(tool_calls) if r.sees_tool_results else None
+        ask = Ask(r.text, task_input, answer, path, part, tools)
         self.seen.append(ask)
         verdict = self.verdicts.get(ask.key)
         if verdict is None:
@@ -192,10 +252,8 @@ def judge_run(
     for trace in read_traces(run_dir):
         if trace.task_id in rt.tasks:
             score_trace(rt.tasks[trace.task_id].task, trace, rt.keys, judging)
-    if judging.missing:
-        raise RubricMissing(
-            f"rubrics not found in {rt.task_dir}: {', '.join(sorted(judging.missing))}"
-        )
+    if judging.unusable:
+        raise RubricError("; ".join(judging.unusable[k] for k in sorted(judging.unusable)))
     result = JudgeResult([], judging.found)
     if judging.waiting:
         result = judge_waiting(run_dir, judging, ask_model or claude_judge(), concurrency)
@@ -206,7 +264,18 @@ def judge_run(
 # --- checking the judge against a person ------------------------------------------------
 
 SHEET = "labels.csv"
-COLUMNS = ["id", "task", "sample", "rubric", "question", "graded", "part", "answer", "label"]
+COLUMNS = [
+    "id",
+    "task",
+    "sample",
+    "rubric",
+    "question",
+    "graded",
+    "part",
+    "answer",
+    "tool_results",
+    "label",
+]
 
 
 def label_sheet(run_dir: Path, out: Path, n: int = 20, seed: int = 0) -> int:
@@ -223,7 +292,7 @@ def label_sheet(run_dir: Path, out: Path, n: int = 20, seed: int = 0) -> int:
             continue
         before = len(judging.seen)
         score_trace(rt.tasks[trace.task_id].task, trace, rt.keys, judging)
-        rubric_file.update({text: name for name, text in judging._rubrics.items()})
+        rubric_file.update({r.text: name for name, r in judging._rubrics.items()})
         for ask in judging.seen[before:]:
             if ask.key in judging.verdicts and ask.key not in rows:
                 graded = "the whole answer" if ask.path is None else ask.path
@@ -236,6 +305,7 @@ def label_sheet(run_dir: Path, out: Path, n: int = 20, seed: int = 0) -> int:
                     "graded": graded,
                     "part": ask.part,
                     "answer": ask.answer,
+                    "tool_results": ask.tool_results or "",
                     "label": "",
                 }
     picked = random.Random(seed).sample(sorted(rows), min(n, len(rows)))
