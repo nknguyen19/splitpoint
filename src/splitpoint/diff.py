@@ -123,6 +123,12 @@ class RunPair:
         task = self.tasks[trace.task_id].task
         return _failed(score_trace(task, trace, self.keys, self.judging.get(trace.run_id)))
 
+    def warnings_after_scoring(self) -> list[str]:
+        return self.warnings + judge.mixed_judges(self.judged_by())
+
+    def judged_by(self) -> list[str]:
+        return [name for j in self.judging.values() for name in j.judged_by]
+
 
 def open_runs(run_a: Path, run_b: Path, task_ids: list[str] | None = None) -> RunPair:
     """Step keys and checks come from run A's task files."""
@@ -171,7 +177,7 @@ def diff_runs(
         pair = diff_pair(ta, tb, rp.keys)
         pair.failed_a, pair.failed_b = rp.failed_checks(ta), rp.failed_checks(tb)
         pairs.append(pair)
-    return RunDiff(rp.label_a, rp.label_b, pairs, missing, rp.warnings)
+    return RunDiff(rp.label_a, rp.label_b, pairs, missing, rp.warnings_after_scoring())
 
 
 def changes(a: Any, b: Any, path: str = "") -> list[str]:

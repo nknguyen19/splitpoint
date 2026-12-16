@@ -6,9 +6,12 @@ import json
 import shutil
 
 import pytest
+from typer.testing import CliRunner
 
 from splitpoint import HarnessAbort, Recorder, gate
 from splitpoint.adapters.claude_code import StreamParser
+from splitpoint.cli import app
+from splitpoint.diff import diff_runs
 from splitpoint.judge import (
     FILE,
     Ask,
@@ -23,6 +26,7 @@ from splitpoint.judge import (
 )
 from splitpoint.schema import FinalAnswerSpec, ToolCallStep
 from splitpoint.scoring import score_final_answer, score_run
+from splitpoint.splits import split_runs
 from tests.helpers import EXAMPLES, TOY_TASKS, make_trace, toy
 
 RUBRIC = "Pass if the total is right: 3 desks at 249.50 and 2 chairs at 205.00 make 1158.50."
@@ -48,14 +52,18 @@ def tasks(tmp_path):
 class Model:
     """Passes answers that hold the right total; counts what it is asked."""
 
-    def __init__(self, stop_after=None):
+    def __init__(self, stop_after=None, model="m", effort="medium"):
         self.asks, self.stop_after = [], stop_after
+        self.model, self.effort = model, effort
 
     def __call__(self, ask):
         if self.stop_after is not None and len(self.asks) >= self.stop_after:
             raise HarnessAbort("usage limit reached")
         self.asks.append(ask)
-        return Verdict(passed="1158.5" in ask.answer, reason="checked", model="m", cost_usd=0.01)
+        passed = "1158.5" in ask.answer
+        return Verdict(
+            passed=passed, reason="checked", model=self.model, effort=self.effort, cost_usd=0.01
+        )
 
 
 def judged(run_dir):
@@ -185,6 +193,120 @@ def test_a_bad_rubric_header_stops_before_any_call(tmp_path, tasks, header):
     )  # skipped, saying why
 
 
+def test_another_judge_asks_again_and_replaces_the_verdict(tmp_path, tasks):
+    r = run(tmp_path, tasks, "v1")
+    judge_run(r, ask_model=Model())
+    for other in (Model(model="other"), Model(model="other", effort="high")):
+        result = judge_run(r, ask_model=other)
+        assert len(other.asks) == 1 and result.already == 0 and result.replaced == 1
+        [saved] = json.loads((r / FILE).read_text()).values()
+        assert (saved["model"], saved["effort"]) == (other.model, other.effort)
+    same = Model(model="other", effort="high")
+    again = judge_run(r, ask_model=same)
+    assert same.asks == [] and again.already == 3 and again.replaced == 0
+
+
+def test_verdicts_saved_without_an_effort_count_as_medium(tmp_path, tasks):
+    r = run(tmp_path, tasks, "v1", k=1)
+    judge_run(r, ask_model=Model())
+    saved = json.loads((r / FILE).read_text())
+    for v in saved.values():
+        del v["effort"]  # as splitpoint saved verdicts before it recorded the effort
+    (r / FILE).write_text(json.dumps(saved))
+    medium, high = Model(), Model(effort="high")
+    assert judge_run(r, ask_model=medium).already == 1 and medium.asks == []
+    assert judge_run(r, ask_model=high).replaced == 1
+
+
+def test_a_run_graded_by_two_judges_says_so(tmp_path, tasks):
+    lookup = tasks / "01-price-lookup.yaml"
+    lookup.write_text(
+        lookup.read_text().replace(
+            "final_answer: {type: numeric, value: 49.9, tolerance: 0.005}",
+            "final_answer: {type: judge, rubric: rubrics/total.md}",
+        )
+    )
+    r = toy(tmp_path / "runs", "v1", 1, tasks=("order-total", "price-lookup"), tasks_path=tasks)
+    judge_run(r, ask_model=Model())
+    assert not [w for w in score_run(r).warnings if "judges" in w]
+    stopped = judge_run(r, ask_model=Model(model="other", stop_after=1), concurrency=1)
+    assert stopped.stopped and len(stopped.judged) == 1  # one of two verdicts replaced
+    [warning] = [w for w in score_run(r).warnings if "judges" in w]
+    assert "m at medium effort" in warning and "other at medium effort" in warning
+
+
+def test_verdicts_no_longer_read_name_no_judge(tmp_path, tasks):
+    a, b = run(tmp_path, tasks, "v1", k=4), run(tmp_path, tasks, "v1", k=4)
+    for r in (a, b):
+        judge_run(r, ask_model=Model())
+    (tasks / "rubrics" / "total.md").write_text(RUBRIC + " Show the sum.")
+    for r in (a, b):
+        judge_run(r, ask_model=Model(model="other"))  # m's verdicts stay saved, for the old rubric
+    assert len(json.loads((a / FILE).read_text())) == 2
+    assert not [w for w in score_run(a).warnings if "judges" in w]
+    assert gate.check(a, b, ["order-total"]).exit_code == gate.EXIT_OK
+
+
+def test_agreement_names_the_judge_and_warns_on_two(tmp_path, tasks):
+    lookup = tasks / "01-price-lookup.yaml"
+    lookup.write_text(
+        lookup.read_text().replace(
+            "final_answer: {type: numeric, value: 49.9, tolerance: 0.005}",
+            "final_answer: {type: judge, rubric: rubrics/total.md}",
+        )
+    )
+    r = toy(tmp_path / "runs", "v1", 1, tasks=("order-total", "price-lookup"), tasks_path=tasks)
+    judge_run(r, ask_model=Model())
+    sheet = tmp_path / "labels.csv"
+    label_sheet(r, sheet)
+    rows = list(csv.DictReader(sheet.open()))
+    for row in rows:
+        row["label"] = "pass"
+    with sheet.open("w", newline="") as f:
+        writer = csv.DictWriter(f, rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+    assert agreement(r, sheet).judges == ["m at medium effort"]
+    judge_run(r, ask_model=Model(model="other", stop_after=1), concurrency=1)
+    assert agreement(r, sheet).judges == ["m at medium effort", "other at medium effort"]
+
+
+def test_check_refuses_runs_graded_by_different_judges(tmp_path, tasks):
+    a, b = run(tmp_path, tasks, "v1", k=4), run(tmp_path, tasks, "v2-tool", k=4)
+    judge_run(a, ask_model=Model())
+    judge_run(b, ask_model=Model(effort="high"))
+    gated = gate.check(a, b, ["order-total"])
+    assert gated.exit_code == gate.EXIT_HARNESS
+    [error] = [e for e in gated.errors if "judges" in e]
+    assert "m at medium effort" in error and "m at high effort" in error
+    assert any("judges" in w for w in diff_runs(a, b, ["order-total"]).warnings)
+    assert any("judges" in w for w in split_runs(a, b, ["order-total"]).warnings)
+
+    judge_run(b, ask_model=Model())
+    assert gate.check(a, b, ["order-total"]).exit_code == gate.EXIT_WORSE
+
+
+def test_run_judge_stops_first_when_the_baseline_had_another_judge(tmp_path, tasks):
+    runs = tmp_path / "runs"
+    base = toy(runs, "v1", 1, tasks=("order-total", "price-lookup"), tasks_path=tasks)
+    judge_run(base, ask_model=Model(model="other"))
+
+    def run_judged(task):
+        args = ["run", "--agent", "splitpoint.examples.toy_agent.agent:make_agent"]
+        args += ["--tasks", str(tasks), "--label", "v3", "-k", "1", "--task", task, "--judge"]
+        args += ["--set", "backend=scripted", "--set", "model=scripted", "--set", "variant=v1"]
+        return CliRunner().invoke(
+            app, [*args, "--check-against", str(base), "--runs-dir", str(runs)]
+        )
+
+    judged = run_judged("order-total")
+    assert judged.exit_code == 2 and "the baseline's verdicts come from other" in judged.output
+    assert len(list(runs.iterdir())) == 1  # stopped before running
+    # The gate compares only the tasks the candidate runs, and this one has no judge check.
+    plain = run_judged("price-lookup")
+    assert plain.exit_code == 0, plain.output
+
+
 def test_a_stop_keeps_the_verdicts_so_far(tmp_path, tasks):
     r = run(tmp_path, tasks, "v1", k=1)
     two = toy(tmp_path / "runs", "v2-tool", 1, tasks_path=tasks)
@@ -214,7 +336,9 @@ def test_judge_on_a_part_of_a_json_answer(tmp_path):
         and "Was order 6 refunded twice?" in ask.prompt()
     )
 
-    judging.verdicts[ask.key] = Verdict(passed=False, reason="no fault named", model="m")
+    judging.verdicts[ask.key] = Verdict(
+        passed=False, reason="no fault named", model="m", effort="medium"
+    )
     [result] = score_final_answer(spec, trace, "Was order 6 refunded twice?", judging)
     assert result.passed is False and result.reason == "no fault named"
 

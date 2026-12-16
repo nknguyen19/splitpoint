@@ -397,7 +397,7 @@ def score_run(run_dir: Path, tasks_path: Path | None = None) -> RunScores:
         run_id=manifest.run_id,
         tasks_path=str(rt.path),
         scored_at=datetime.now(UTC),
-        warnings=rt.warnings,
+        warnings=rt.warnings + judge.mixed_judges(judging.judged_by),
         samples=samples,
     )
     write_model(run_dir / "scores.json", scores)

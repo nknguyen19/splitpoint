@@ -2,7 +2,9 @@
 
 Verdicts are saved in the run folder, keyed by everything the judge sees. A model can't be made to
 answer the same way twice, so the saved verdict is what keeps re-scoring stable and free: only
-`splitpoint judge` calls the model, and `score`, `diff` and `check` read what it saved.
+`splitpoint judge` calls the model, and `score`, `diff` and `check` read what it saved. Each verdict
+names its judge, the model and effort that gave it, so verdicts from two judges are never mixed
+without a word.
 """
 
 from __future__ import annotations
@@ -13,11 +15,11 @@ import json
 import random
 import re
 import threading
-from collections.abc import Callable
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import NoReturn
+from typing import NoReturn, Protocol
 
 import yaml
 from pydantic import BaseModel
@@ -51,7 +53,16 @@ class Verdict(BaseModel):
     passed: bool
     reason: str
     model: str
+    effort: str | None
     cost_usd: float | None = None  # at API list prices; nothing is billed
+
+    @property
+    def judge(self) -> str:
+        return judge_name(self.model, self.effort)
+
+
+def judge_name(model: str, effort: str | None) -> str:
+    return model if effort is None else f"{model} at {effort} effort"
 
 
 class RubricError(Exception):
@@ -139,6 +150,8 @@ class Judging:
     found: int = 0
     seen: list[Ask] = field(default_factory=list)  # every lookup, in order
     unusable: dict[str, str] = field(default_factory=dict)  # rubric file: why it can't be used
+    judge: str | None = None  # when set, a verdict from any other judge counts as missing
+    judged_by: set[str] = field(default_factory=set)  # the judges of the verdicts found
     _rubrics: dict[str, Rubric] = field(default_factory=dict)
 
     def lookup(
@@ -162,17 +175,33 @@ class Judging:
         ask = Ask(r.text, task_input, answer, path, part, tools)
         self.seen.append(ask)
         verdict = self.verdicts.get(ask.key)
+        if verdict is not None and self.judge not in (None, verdict.judge):
+            verdict = None
         if verdict is None:
             self.waiting[ask.key] = ask
         else:
             self.found += 1
+            self.judged_by.add(verdict.judge)
         return verdict
+
+
+def mixed_judges(names: Iterable[str]) -> list[str]:
+    """A warning when the verdicts read came from more than one judge."""
+    judges = sorted(set(names))
+    if len(judges) < 2:
+        return []
+    return [
+        f"the verdicts come from {len(judges)} judges ({'; '.join(judges)}), so they can't be "
+        "compared: judge again with one --model and --effort"
+    ]
 
 
 def load(run_dir: Path, task_dir: Path) -> Judging:
     file = run_dir / FILE
     saved = json.loads(file.read_text()) if file.exists() else {}
-    return Judging(task_dir, {k: Verdict.model_validate(v) for k, v in saved.items()})
+    # Verdicts saved before the effort was recorded were asked at the default then, medium.
+    verdicts = {k: Verdict.model_validate({"effort": "medium"} | v) for k, v in saved.items()}
+    return Judging(task_dir, verdicts)
 
 
 def save(run_dir: Path, judging: Judging) -> None:
@@ -182,35 +211,45 @@ def save(run_dir: Path, judging: Judging) -> None:
     tmp.replace(run_dir / FILE)
 
 
-AskModel = Callable[[Ask], Verdict]
+class AskModel(Protocol):
+    """A judge: one model at one effort. Its verdicts name both."""
+
+    model: str
+    effort: str | None
+
+    def __call__(self, ask: Ask, /) -> Verdict: ...
 
 
-def claude_judge(model: str = MODEL, effort: str | None = EFFORT) -> AskModel:
-    """Ask the model through headless Claude Code on the user's login, with no tools."""
-    from splitpoint.adapters.claude_code import ClaudeCode, default_claude_bin
+class ClaudeJudge:
+    """Asks the model through headless Claude Code on the user's login, with no tools."""
 
-    cc = ClaudeCode(
-        model=model, system_prompt=SYSTEM, effort=effort, claude_bin=(default_claude_bin(),)
-    )
+    def __init__(self, model: str = MODEL, effort: str | None = EFFORT):
+        from splitpoint.adapters.claude_code import ClaudeCode, default_claude_bin
 
-    def ask(a: Ask) -> Verdict:
+        self.model, self.effort = model, effort
+        self._cc = ClaudeCode(
+            model=model, system_prompt=SYSTEM, effort=effort, claude_bin=(default_claude_bin(),)
+        )
+
+    def __call__(self, ask: Ask, /) -> Verdict:
         rec = Recorder(run_id="judge", task_id="judge", sample_index=0)
-        out = json.loads(cc.run(a.prompt(), rec, max_turns=4, timeout_s=300, json_schema=SCHEMA))
+        prompt = ask.prompt()
+        out = json.loads(self._cc.run(prompt, rec, max_turns=4, timeout_s=300, json_schema=SCHEMA))
         return Verdict(
             passed=out["verdict"] == "pass",
             reason=out["reason"],
-            model=model,
+            model=self.model,
+            effort=self.effort,
             cost_usd=rec.usage.cost_usd,
         )
-
-    return ask
 
 
 @dataclass
 class JudgeResult:
     judged: list[Verdict]  # verdicts asked for now
-    already: int  # checks that had a saved verdict
+    already: int  # checks that had a saved verdict from this judge
     stopped: str | None = None  # why judging stopped early, e.g. a usage limit
+    replaced: int = 0  # verdicts from another judge, replaced by this one's
 
 
 def judge_waiting(
@@ -230,11 +269,33 @@ def judge_waiting(
                     f.cancel()
                 continue
             with lock:
-                judging.verdicts[futures[done]] = verdict
+                key = futures[done]
+                result.replaced += key in judging.verdicts
+                judging.verdicts[key] = verdict
+                del judging.waiting[key]
                 result.judged.append(verdict)
                 save(run_dir, judging)
-    judging.waiting = {k: a for k, a in judging.waiting.items() if k not in judging.verdicts}
     return result
+
+
+def look_up(
+    run_dir: Path,
+    tasks_path: Path | None = None,
+    judge: str | None = None,
+    task_ids: Iterable[str] | None = None,
+) -> Judging:
+    """The judge checks of the run, or of those tasks, looked up as scoring does."""
+    from splitpoint.scoring import load_run_tasks, score_trace
+    from splitpoint.storage import read_traces
+
+    rt = load_run_tasks(run_dir, tasks_path)
+    judging = load(run_dir, rt.task_dir)
+    judging.judge = judge
+    wanted = set(rt.tasks) if task_ids is None else set(rt.tasks) & set(task_ids)
+    for trace in read_traces(run_dir):
+        if trace.task_id in wanted:
+            score_trace(rt.tasks[trace.task_id].task, trace, rt.keys, judging)
+    return judging
 
 
 def judge_run(
@@ -243,20 +304,16 @@ def judge_run(
     ask_model: AskModel | None = None,
     concurrency: int = 4,
 ) -> JudgeResult:
-    """Ask for every judge check in the run that has no saved verdict, then re-score the run."""
-    from splitpoint.scoring import load_run_tasks, score_run, score_trace
-    from splitpoint.storage import read_traces
+    """Ask for every judge check in the run with no verdict from this judge, then re-score it."""
+    from splitpoint.scoring import score_run
 
-    rt = load_run_tasks(run_dir, tasks_path)
-    judging = load(run_dir, rt.task_dir)
-    for trace in read_traces(run_dir):
-        if trace.task_id in rt.tasks:
-            score_trace(rt.tasks[trace.task_id].task, trace, rt.keys, judging)
+    ask_model = ask_model or ClaudeJudge()
+    judging = look_up(run_dir, tasks_path, judge_name(ask_model.model, ask_model.effort))
     if judging.unusable:
         raise RubricError("; ".join(judging.unusable[k] for k in sorted(judging.unusable)))
     result = JudgeResult([], judging.found)
     if judging.waiting:
-        result = judge_waiting(run_dir, judging, ask_model or claude_judge(), concurrency)
+        result = judge_waiting(run_dir, judging, ask_model, concurrency)
     score_run(run_dir, tasks_path)
     return result
 
@@ -323,12 +380,13 @@ class Agreement:
     kappa: float | None  # None when chance alone would explain full agreement
     disagreements: list[tuple[str, str, str, Verdict]]  # task, graded, label, verdict
     unlabelled: int
+    judges: list[str]  # of the verdicts compared
 
 
 def agreement(run_dir: Path, sheet: Path) -> Agreement:
     """How often the judge agrees with a person's labels, and Cohen's kappa."""
     verdicts = load(run_dir, run_dir).verdicts
-    pairs, disagreements, unlabelled = [], [], 0
+    pairs, disagreements, unlabelled, judges = [], [], 0, set()
     with sheet.open(newline="") as f:
         reader = csv.reader(f)
         header = next(reader, [])
@@ -346,12 +404,13 @@ def agreement(run_dir: Path, sheet: Path) -> Agreement:
                 unlabelled += 1
                 continue
             verdict = verdicts[row["id"]]
+            judges.add(verdict.judge)
             pairs.append((label == "pass", verdict.passed))
             if (label == "pass") != verdict.passed:
                 disagreements.append((row["task"], row["graded"], label, verdict))
     n = len(pairs)
     agreed = sum(a == b for a, b in pairs)
-    return Agreement(n, agreed, _kappa(pairs), disagreements, unlabelled)
+    return Agreement(n, agreed, _kappa(pairs), disagreements, unlabelled, sorted(judges))
 
 
 def _not_as_written(sheet: Path, problem: str) -> NoReturn:

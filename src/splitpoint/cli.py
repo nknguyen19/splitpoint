@@ -62,8 +62,12 @@ def run(
     ] = None,
 ) -> None:
     """Run an agent over a task set and save one trace per sample."""
+    ask = judges.ClaudeJudge() if judge else None
     try:
         baseline = resolve_run(check_against, runs_dir) if check_against else None
+        if ask and baseline:
+            ids = task or [t.task.id for t in runner.load_tasks(tasks)]
+            _same_judge(baseline, judges.judge_name(ask.model, ask.effort), ids)
         cfg = _load_config(config, set_ or [])
         result = runner.run(
             agent_ref=agent,
@@ -95,8 +99,8 @@ def run(
     usage = _plan_usage(read_traces(result.run_dir))
     if usage:
         console.print(f"plan usage seen during the run: {usage}", highlight=False)
-    if judge:
-        _judge(result.run_dir, None, judges.claude_judge(), concurrency)
+    if ask:
+        _judge(result.run_dir, None, ask, concurrency)
     if baseline is not None:
         console.print()
         _check(baseline, result.run_dir, None, gating.MAX_DROP, full=False)
@@ -256,13 +260,25 @@ def judge_run(
     concurrency: Annotated[int, typer.Option(help="Judge calls at the same time.")] = 4,
     runs_dir: Annotated[Path, typer.Option(help="Where runs are saved.")] = DEFAULT_RUNS_DIR,
 ) -> None:
-    """Ask a model for every judge check in RUN that has no saved verdict, then re-score RUN."""
+    """Ask for every judge check in RUN with no verdict from this judge, then re-score RUN."""
     try:
         run_dir = resolve_run(run, runs_dir)
     except FileNotFoundError as exc:
         console.print(f"[red]error:[/] {exc}")
         raise typer.Exit(EXIT_HARNESS) from exc
-    _judge(run_dir, tasks, judges.claude_judge(model, effort), concurrency)
+    _judge(run_dir, tasks, judges.ClaudeJudge(model, effort), concurrency)
+
+
+def _same_judge(baseline: Path, mine: str, task_ids: list[str]) -> None:
+    """Stop before the run, not after it, when the gate would refuse the two runs' verdicts."""
+    theirs = sorted(judges.look_up(baseline, task_ids=task_ids).judged_by - {mine})
+    if theirs:
+        raise ValueError(
+            f"the baseline's verdicts come from {'; '.join(theirs)}, and `run --judge` asks "
+            f"{mine}, so `check` could not compare them. Run without --judge, then "
+            "`splitpoint judge RUN` with the baseline's --model and --effort, then "
+            "`splitpoint check`."
+        )
 
 
 def _judge(run_dir: Path, tasks: Path | None, ask: judges.AskModel, concurrency: int) -> None:
@@ -275,14 +291,18 @@ def _judge(run_dir: Path, tasks: Path | None, ask: judges.AskModel, concurrency:
     costs = [v.cost_usd for v in result.judged]
     total = None if None in costs else sum(costs)  # type: ignore[arg-type]
     cost = "" if total is None else f"; ≈${total:.{2 if total >= 0.1 else 3}f} at API list prices"
+    replaced = f"; {result.replaced} replaced another judge's verdict" if result.replaced else ""
     console.print(
+        f"judge: {judges.judge_name(ask.model, ask.effort)}\n"
         f"judged {_plural(len(result.judged), 'check')} now ({passed} pass, "
-        f"{len(result.judged) - passed} fail); {result.already} already had a verdict{cost}"
+        f"{len(result.judged) - passed} fail{replaced}); {result.already} already had a verdict "
+        f"from this judge{cost}",
+        highlight=False,
     )
     if result.stopped:
         console.print(
             f"[red]judging stopped:[/] {result.stopped}\nThe verdicts so far are saved; "
-            "run `splitpoint judge` again to finish."
+            "run the same `splitpoint judge` command again to finish."
         )
         raise typer.Exit(EXIT_HARNESS)
 
@@ -331,7 +351,13 @@ def agreement(
         console.print("[yellow]no labelled rows[/]: fill the label column with pass or fail")
         raise typer.Exit(EXIT_HARNESS)
     kappa = "not defined (everything has one label)" if a.kappa is None else f"{a.kappa:.2f}"
-    console.print(f"agreed on {a.agreed} of {a.n} ({100 * a.agreed / a.n:.0f}%); kappa {kappa}")
+    console.print(
+        f"judge: {'; '.join(a.judges)}\n"
+        f"agreed on {a.agreed} of {a.n} ({100 * a.agreed / a.n:.0f}%); kappa {kappa}",
+        highlight=False,
+    )
+    for w in judges.mixed_judges(a.judges):
+        console.print(f"[yellow]warning:[/] {w}")
     for task, graded, label, verdict in a.disagreements:
         console.print(
             f"  {task} {graded}: you {label}, judge {'pass' if verdict.passed else 'fail'}"

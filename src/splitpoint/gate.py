@@ -16,6 +16,7 @@ from statistics import fmean
 from typing import Literal
 
 from splitpoint.diff import open_runs
+from splitpoint.judge import mixed_judges
 from splitpoint.storage import read_manifest, read_traces
 
 MAX_DROP = 5.0  # points of pass rate
@@ -137,6 +138,7 @@ def check(
         )
     elif waiting:
         gate.warnings.append(f"{waiting} judge checks not judged in either run; they don't count")
+    gate.errors += mixed_judges(rp.judged_by())
     for task_id, (pa, sa, pb, sb) in counts.items():
         if sa and sb:
             gate.tasks.append(TaskGate(task_id, pa, sa, pb, sb))

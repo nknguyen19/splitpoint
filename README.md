@@ -175,7 +175,7 @@ stops with exit code 2 if a limit is reached. Set
 | `score <run>` | re-score saved samples; no model calls |
 | `diff <a> <b>` | where b's samples split off from a's |
 | `check <baseline> <candidate>` | the CI gate: exit 0, 1 or 2 |
-| `judge <run>` | ask the judge model about judge checks with no saved verdict |
+| `judge <run>` | ask the judge model about judge checks with no verdict from that judge |
 | `labels <run>`, `agreement <run>` | measure the judge against your own labels |
 | `schema` | write JSON Schemas for tasks, traces, manifests and scores |
 

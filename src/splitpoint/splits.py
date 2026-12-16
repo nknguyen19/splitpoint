@@ -199,7 +199,7 @@ def split_runs(
             continue
         a, b = ([sample(t, rp.keys, rp.failed_checks(t)) for t in ts] for ts in (ta, tb))
         tasks.append(compare(task_id, a, b, threshold))
-    return RunSplits(rp.label_a, rp.label_b, tasks, missing, rp.warnings)
+    return RunSplits(rp.label_a, rp.label_b, tasks, missing, rp.warnings_after_scoring())
 
 
 def _by_task(run_dir: Path) -> dict[str, list[Trace]]:
