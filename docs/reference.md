@@ -71,6 +71,7 @@ An agent can run on headless Claude Code (`claude -p`) and your Claude login, in
 - **Thinking text comes back empty,** so `thinking_summary` is always `None`.
 - **The account's email is in the model's context,** so a model could repeat it into a trace. Traces stay in `.splitpoint/`, which git ignores. splitpoint's `tests/test_no_private_data.py` fails if any repo file holds an email address. Copy it into your project before you commit fixtures or traces made from real runs.
 - **Cost and limits.** `≈$` figures and `max_cost_usd` use API list prices; nothing is billed. Claude Code writes the 1-hour cache, so its cache writes cost 2× input. Runs count against your plan's usage limits: each trace keeps the usage Claude Code reported, and `run` prints the range seen, such as `five_hour 5–7%`. When a limit is reached, the run stops (exit code 2) and its manifest says it is incomplete.
+- **`splitpoint resume RUN`** finishes a run that was stopped, by a limit or by you. It runs only the samples with no saved trace, with the run's own agent, config and `k`. A sample that ended in an error is finished too, and is kept. It refuses (exit 2) if a task file, the git commit, the splitpoint version or the agent's `metadata()` differs from when the run started. Call it from the folder the run was started in, once nothing is writing to the run.
 - **Example:** `splitpoint.examples.toy_agent` (`agent.py`, `mcp_server.py`).
 
 ## 2. Task files
@@ -114,18 +115,20 @@ tags: [refunds]
 **The other checks** (`splitpoint score RUN` runs them all):
 
 - **Plain answers.** `exact` compares after trimming spaces, and is case-sensitive. `contains` ignores case. `regex` uses Python's `re.search`, so anchor with `^…$` when needed. `numeric` reads the answer as one number: `$1,158.50` and `Total: 68` work, and an answer with two numbers fails.
-- **`tools`.** A `required` tool needs at least one call that did not fail. A tool whose every call failed doesn't count, because the agent never got its data. So "not found" should be a normal result, not an error. `forbidden` fails on any call, failed or not. `sequence` looks at calls that didn't fail, and calls in one turn may match in any order. `in_order` allows other calls in between; `strict` doesn't.
+- **`tools`.** A `required` tool needs at least one call that did not fail. A tool whose every call failed doesn't count, because the agent never got its data. A list inside `required` means any one of those tools: `required: [get_stock, [get_orders, get_refunds]]` needs `get_stock`, and `get_orders` or `get_refunds`. Use it when two tools can show the same evidence. So "not found" should be a normal result, not an error. `forbidden` fails on any call, failed or not. `sequence` looks at calls that didn't fail, and calls in one turn may match in any order. `in_order` allows other calls in between; `strict` doesn't.
 - **`loops`** runs on every task with no setting: it fails when one step key runs more than 3 times, or when a cycle of 2–3 calls repeats 3 times. Failed calls count.
 - **`budget`** fails on a `budget_exceeded` trace. When re-scoring, it also applies a budget tightened after the run.
 - **Where a failure points.** Answer checks point at the final-answer step. A missing required tool also points there, since no step of its own exists.
 - **`judge` checks** show as "not scored" until `splitpoint judge RUN` has saved their verdicts (below).
 
-**`grounding`** catches invented ids and numbers. It reads only the trace.
+**`grounding`** catches invented ids and numbers. It reads the trace, and the task's input when asked to.
 
 - Every id in `ids_field` must appear in some tool result in the same trace. This is a hard check.
 - For each number under `numbers_field` and `number_keys`, splitpoint checks whether it appears in some tool result, compared after rounding to 4 decimals. The score is the share of numbers found. By default the check passes only at 1.0, and the report lists the numbers it could not find.
 - A number the agent worked out itself, such as an average of rows, will not be found. Ask the model to quote numbers exactly as the tools returned them.
-- Tool results are searched for every string and number in them, including numbers written inside text results. A `number_keys` key that is missing or `null` is skipped, and so is an item that lacks the path. An invented id makes the score 0.
+- Tool results are searched for every string and number in them, including numbers written inside text results. Digits inside an id such as `evt_120`, or an ISO date and the time right after it, don't count. A number joined to a word by `_`, such as `total_41`, reads as an id. Text is read plainly: `1158.5` is found, `1,158.50` is not.
+- A `number_keys` key that is missing or `null` is skipped, and so is an item that lacks the path. An invented id makes the score 0.
+- **`input_numbers: true`** also accepts numbers written in the task's `input`, for tasks that hand the agent its data. Every number there counts, including one in an instruction such as "at most 3 causes", and the more it holds, the likelier an invented number matches by chance. Ids must still come from a tool result.
 - **`numbers_fields`** is a list of paths, used instead of `numbers_field` (one or the other, not both). Each path should reach objects. splitpoint reads `number_keys` from every object it reaches:
 
 ```yaml

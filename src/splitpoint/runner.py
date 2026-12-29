@@ -24,7 +24,7 @@ from splitpoint.errors import HarnessAbort
 from splitpoint.recorder import BudgetExceeded, Recorder
 from splitpoint.schema import SLUG, RunManifest, Task, Trace
 from splitpoint.stepkeys import STEP_KEYS_FILES
-from splitpoint.storage import DEFAULT_RUNS_DIR, trace_path, write_model
+from splitpoint.storage import DEFAULT_RUNS_DIR, read_manifest, trace_path, write_model
 
 # Files that sit next to task files but are not tasks (docs/reference.md §2).
 NOT_TASKS = set(STEP_KEYS_FILES)
@@ -176,7 +176,6 @@ def run(
 
     started_at = datetime.now(UTC)
     run_id, run_dir = _new_run_dir(runs_dir, started_at, label)
-    metadata_fn = getattr(agent, "metadata", None)
     manifest = RunManifest(
         run_id=run_id,
         label=label,
@@ -184,7 +183,7 @@ def run(
         config=config,
         model=config.get("model"),
         effort=config.get("effort"),
-        metadata=metadata_fn() if callable(metadata_fn) else {},
+        metadata=_metadata(agent),
         k=k,
         concurrency=concurrency,
         tasks={lt.task.id: lt.sha256 for lt in tasks},
@@ -195,8 +194,52 @@ def run(
     )
     # Written now and again at the end, so an interrupted run is still visible.
     write_model(run_dir / "manifest.json", manifest)
-
     jobs = [(lt.task, n) for lt in tasks for n in range(k)]
+    return _run_jobs(run_dir, manifest, agent, jobs, on_sample_done)
+
+
+def resume(run_dir: Path, on_sample_done: Any = None) -> RunResult:
+    """Run the samples a stopped run never saved, if nothing it depends on has changed."""
+    manifest = read_manifest(run_dir)
+    if manifest.tasks_path is None:
+        raise ValueError("this run did not record where its tasks are")
+    tasks = {lt.task.id: lt for lt in load_tasks(Path(manifest.tasks_path))}
+    changed = [i for i, sha in manifest.tasks.items() if i not in tasks or tasks[i].sha256 != sha]
+    if changed:
+        raise ValueError(f"task files changed or gone since the run: {', '.join(changed)}")
+    # A sample that failed is finished too: running it again would be a second try.
+    jobs = [
+        (tasks[i].task, n)
+        for i in manifest.tasks
+        for n in range(manifest.k)
+        if not trace_path(run_dir, i, n).exists()
+    ]
+    if not jobs:
+        raise ValueError("nothing is missing from this run")
+    agent = load_agent_factory(manifest.agent)(manifest.config)
+    now = {
+        "git_sha": _git_sha(),
+        "splitpoint_version": splitpoint.__version__,
+        "metadata": _metadata(agent),
+    }
+    for name, value in now.items():
+        if value != getattr(manifest, name):
+            raise ValueError(f"{name} was {getattr(manifest, name)}, and is now {value}")
+    return _run_jobs(run_dir, manifest, agent, jobs, on_sample_done)
+
+
+def _metadata(agent: Agent) -> dict[str, Any]:
+    metadata_fn = getattr(agent, "metadata", None)
+    return metadata_fn() if callable(metadata_fn) else {}
+
+
+def _run_jobs(
+    run_dir: Path,
+    manifest: RunManifest,
+    agent: Agent,
+    jobs: list[tuple[Task, int]],
+    on_sample_done: Any,
+) -> RunResult:
     statuses: Counter[str] = Counter()
 
     # Set by the worker that hit a HarnessAbort, before it can take another job.
@@ -210,10 +253,10 @@ def run(
             trace = run_sample(
                 agent,
                 task,
-                run_id=run_id,
+                run_id=manifest.run_id,
                 sample_index=n,
-                label=label,
-                expected_model=config.get("model"),
+                label=manifest.label,
+                expected_model=manifest.model,
             )
         except HarnessAbort:
             stop.set()
@@ -221,7 +264,7 @@ def run(
         write_model(trace_path(run_dir, task.id, n), trace)
         return trace
 
-    pool = ThreadPoolExecutor(max_workers=concurrency)
+    pool = ThreadPoolExecutor(max_workers=manifest.concurrency)
     try:
         for trace in pool.map(do, jobs):
             if trace is None:
@@ -239,6 +282,7 @@ def run(
     finally:
         pool.shutdown(wait=True)
 
+    manifest.aborted = None
     manifest.ended_at = datetime.now(UTC)
     write_model(run_dir / "manifest.json", manifest)
     return RunResult(run_dir, manifest, statuses)

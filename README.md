@@ -2,13 +2,18 @@
 
 splitpoint tells you whether your agent changed, or just rolled the dice differently.
 
-Run v1 and v2 of an agent several times on the same tasks. splitpoint shows the step where
-v2's runs split off from v1's, with counts, and fails CI only when v2 is worse by more than
-luck would make it.
+An AI agent can answer the same question differently each time. So when you change its prompt,
+its model or its code, one good or bad run proves little. splitpoint runs the old version (v1)
+and the new one (v2) several times on the same questions, checks every answer, and tells you:
+
+- **Is v2 really better or worse?** Only a difference bigger than luck counts.
+- **Where did it change?** It names the step where v2's runs split off from v1's.
+- **Should this change ship?** It can fail CI when v2 is worse by more than luck would make it.
 
 ![splitpoint check: v2 with a planted bug fails, named at the lookup that changed](docs/demo.svg)
 
-**Status: 0.1.** Not on PyPI yet: `pip install git+https://github.com/nknguyen19/splitpoint`.
+**Status: 0.1.** It works and is tested, but no further work is planned.
+Not on PyPI: `pip install git+https://github.com/nknguyen19/splitpoint`.
 
 ## Try it in a minute
 
@@ -171,6 +176,7 @@ stops with exit code 2 if a limit is reached. Set
 | `demo` | the tour above; no model calls |
 | `validate <tasks>` | check task files without running anything |
 | `run` | run an agent k times per task; `--judge`, `--check-against` |
+| `resume <run>` | finish a stopped run: only its missing samples, with the run's own settings |
 | `show <run> <task>` | one sample, step by step |
 | `score <run>` | re-score saved samples; no model calls |
 | `diff <a> <b>` | where b's samples split off from a's |

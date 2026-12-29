@@ -86,7 +86,8 @@ class FinalAnswerSpec(_Model):
 
 
 class ToolsSpec(_Model):
-    required: list[str] = Field(default_factory=list)
+    # A list inside it means any one of those tools.
+    required: list[str | Annotated[list[str], Field(min_length=1)]] = Field(default_factory=list)
     forbidden: list[str] = Field(default_factory=list)
     sequence: list[str] = Field(default_factory=list)
     mode: Literal["strict", "in_order"] = "in_order"
@@ -97,6 +98,7 @@ class GroundingSpec(_Model):
     numbers_field: str | None = None
     numbers_fields: list[str] | None = None
     number_keys: list[str] = Field(default_factory=lambda: ["value"])
+    input_numbers: bool = False  # numbers in the task's input count as evidence too
 
     @model_validator(mode="after")
     def _paths(self) -> GroundingSpec:

@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, NoReturn
 
 import typer
 import yaml
@@ -81,8 +81,7 @@ def run(
             task_ids=task,
         )
     except runner.RunAborted as exc:
-        console.print(f"\n[red]run stopped:[/] {exc}\nThe run in {exc.run_dir} is incomplete.")
-        raise typer.Exit(EXIT_HARNESS) from exc
+        _stopped(exc)
     except (
         runner.TaskFileError,
         FileNotFoundError,
@@ -94,16 +93,54 @@ def run(
         console.print(f"[red]error:[/] {exc}")
         raise typer.Exit(EXIT_HARNESS) from exc
 
-    counts = ", ".join(f"{n} {s}" for s, n in sorted(result.statuses.items()))
-    console.print(f"\nrun [bold]{result.manifest.run_id}[/] → {result.run_dir}  ({counts})")
-    usage = _plan_usage(read_traces(result.run_dir))
-    if usage:
-        console.print(f"plan usage seen during the run: {usage}", highlight=False)
+    _print_run(result)
     if ask:
         _judge(result.run_dir, None, ask, concurrency)
     if baseline is not None:
         console.print()
         _check(baseline, result.run_dir, None, gating.MAX_DROP, full=False)
+
+
+@app.command()
+def resume(
+    run_ref: Annotated[str, typer.Argument(metavar="RUN", help="Run id or run folder.")],
+    runs_dir: Annotated[Path, typer.Option(help="Where runs are saved.")] = DEFAULT_RUNS_DIR,
+) -> None:
+    """Finish a run that was stopped: run only its missing samples, with the run's own settings.
+
+    Call it from the folder the run was started in, once nothing is writing to the run.
+    """
+    try:
+        result = runner.resume(resolve_run(run_ref, runs_dir), _print_sample)
+    except runner.RunAborted as exc:
+        _stopped(exc)
+    except (
+        runner.TaskFileError,
+        FileNotFoundError,
+        ValueError,
+        TypeError,
+        ImportError,
+        AttributeError,
+    ) as exc:
+        console.print(f"[red]error:[/] {exc}", highlight=False)
+        raise typer.Exit(EXIT_HARNESS) from exc
+    _print_run(result, f"{_plural(result.statuses.total(), 'missing sample')} run: ")
+
+
+def _stopped(exc: runner.RunAborted) -> NoReturn:
+    console.print(
+        f"\n[red]run stopped:[/] {exc}\nThe run in {exc.run_dir} is incomplete. "
+        f"`splitpoint resume {exc.run_dir}` runs the missing samples."
+    )
+    raise typer.Exit(EXIT_HARNESS) from exc
+
+
+def _print_run(result: runner.RunResult, what: str = "") -> None:
+    counts = ", ".join(f"{n} {s}" for s, n in sorted(result.statuses.items()))
+    console.print(f"\nrun [bold]{result.manifest.run_id}[/] → {result.run_dir}  ({what}{counts})")
+    usage = _plan_usage(read_traces(result.run_dir))
+    if usage:
+        console.print(f"plan usage seen during the run: {usage}", highlight=False)
 
 
 @app.command()

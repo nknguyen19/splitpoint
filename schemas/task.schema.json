@@ -332,6 +332,11 @@
           },
           "title": "Number Keys",
           "type": "array"
+        },
+        "input_numbers": {
+          "default": false,
+          "title": "Input Numbers",
+          "type": "boolean"
         }
       },
       "title": "GroundingSpec",
@@ -362,7 +367,18 @@
       "properties": {
         "required": {
           "items": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ]
           },
           "title": "Required",
           "type": "array"

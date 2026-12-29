@@ -186,6 +186,37 @@ def test_budget():
     assert results(task(budget={"max_seconds": 0.5}), tr)["budget"].passed is False
 
 
+ORDERS = ("get_orders", {}, {"n": 5}, OK)
+REFUNDS = ("get_refunds", {}, {"n": 2}, OK)
+FAILED = ("get_orders", {}, "timeout", True)
+
+
+@pytest.mark.parametrize(
+    ("calls", "passed", "reason"),
+    [
+        ([ORDERS], True, ""),
+        ([REFUNDS], True, ""),
+        ([FAILED, REFUNDS], True, ""),  # one of them worked, so the other's failure is no matter
+        ([], False, "get_orders or get_refunds was never called"),
+        ([FAILED], False, "get_orders or get_refunds was called 1×, every call failed"),
+    ],
+)
+def test_a_list_in_required_means_any_one_of_them(calls, passed, reason):
+    r = results(task(tools={"required": [["get_orders", "get_refunds"]]}), make_trace([calls]))
+    assert (r["tool_calls"].passed, r["tool_calls"].reason) == (passed, reason)
+
+
+def test_a_plain_name_beside_a_list_is_still_required():
+    spec = {"required": ["get_stock", ["get_orders", "get_refunds"]]}
+    r = results(task(tools=spec), make_trace([[ORDERS]]))["tool_calls"]
+    assert r.passed is False and r.reason == "get_stock was never called" and r.score == 0.5
+
+
+def test_an_empty_list_in_required_is_refused():
+    with pytest.raises(ValueError, match="at least 1 item"):
+        task(tools={"required": [[]]})
+
+
 # --- grounding -------------------------------------------------------------------------
 
 GROUNDING = {
@@ -223,6 +254,87 @@ def test_grounding_reports_invented_evidence():
     assert r.passed is False
     assert "['rf_9']" in r.reason and "1 of 2 numbers" in r.reason
     assert r.score == 0  # an invented id is a hard fail
+
+
+def _grounds(text, value):
+    calls = [[("get_orders", {}, {"note": text}, OK)]]
+    answer = json.dumps({"numbers": [{"value": value}]})
+    spec = {"numbers_field": "numbers", "number_keys": ["value"]}
+    return results(task(grounding=spec), make_trace(calls, answer=answer))["grounding"].passed
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("evt_120", 120),
+        ("stf_3_2026-03-10_17", 17),
+        ("2026-12-14", 2026),
+        ("2026-12-14T09:30:05Z", 5),
+        ("2026-12-14T09:30:05.123+07:00", 123),
+        ("2026-12-14 09:30:05", 5),
+        ("2026-12-14 09:30:05.123", 5.123),
+        ("2026-12-14T09:30:05+0700", 700),
+    ],
+)
+def test_digits_inside_ids_and_dates_ground_nothing(text, value):
+    assert _grounds(text, value) is False
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("12.5mm of rain", 12.5),
+        ("USD12.5", 12.5),
+        ("n=7", 7),
+        ('{"n_orders": 41}', 41),
+        ("evt_120 took 45 s on 2026-12-14 at 09:30", 45),
+        ("down -3.2%", -3.2),
+        ("yoy-3.2%", -3.2),
+        ("net_change-5%", -5),
+        ("total_41.5", 41.5),
+        (r"A\t-3.2\t5", -3.2),  # an escaped tab, from JSON kept as text
+        ("zone1:24, zone2:31", 24),
+        ("desk3:120", 120),
+        ("scale 1:100", 100),
+        ("hour:visitors 10:24, 11:31", 24),
+        ("ratio 3:15", 15),
+        ("气温-5度", -5),
+        ("Tổng_41", 41),
+    ],
+)
+def test_numbers_written_in_text_still_ground(text, value):
+    assert _grounds(text, value) is True
+
+
+TABLE = "Why did refunds jump after evt_120?\nday,orders\n2026-12-14,812"
+
+
+@pytest.mark.parametrize(
+    ("option", "value", "passed"),
+    [
+        ({}, 812, False),  # off unless asked for: a cited number needs a tool result
+        ({"input_numbers": True}, 812, True),
+        ({"input_numbers": True}, 813, False),
+        ({"input_numbers": True}, 120, False),  # digits of an id in the question
+        ({"input_numbers": True}, 5, True),  # tool results still count
+    ],
+)
+def test_numbers_in_the_task_input_count_only_when_asked(option, value, passed):
+    spec = {"numbers_field": "numbers", "number_keys": ["value"], **option}
+    trace = make_trace(
+        [[("get_orders", {}, {"n": 5}, OK)]], answer=json.dumps({"numbers": [{"value": value}]})
+    )
+    r = results(task(grounding=spec).model_copy(update={"input": TABLE}), trace)["grounding"]
+    assert r.passed is passed
+    if not passed:
+        assert ("task input" in r.reason) is bool(option)
+
+
+def test_ids_in_the_task_input_never_count():
+    spec = {"ids_field": "refund_ids", "input_numbers": True}
+    trace = make_trace([], answer=json.dumps({"refund_ids": ["rf_1"]}))
+    r = results(task(grounding=spec).model_copy(update={"input": "rf_1"}), trace)["grounding"]
+    assert r.passed is False
 
 
 def test_parse_number():

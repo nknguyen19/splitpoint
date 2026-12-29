@@ -54,6 +54,25 @@ def test_run_then_show(tmp_path):
     assert "answer 42" in shown.output
 
 
+def test_resume_finishes_a_stopped_run(tmp_path):
+    task = tmp_path / "t.yaml"
+    task.write_text("id: hello\ninput: hi\n")
+    runs = tmp_path / "runs"
+    args = ["--agent", "tests.fake_agents:make_agent", "--tasks", str(task), "--label", "v1"]
+    cli.invoke(app, ["run", *args, "-k", "2", "--runs-dir", str(runs)])
+    (run_dir,) = runs.iterdir()
+    (run_dir / "traces/hello/1.json").unlink()
+
+    result = cli.invoke(app, ["resume", run_dir.name, "--runs-dir", str(runs)])
+    assert result.exit_code == 0, result.output
+    assert "hello #1" in result.output and "hello #0" not in result.output
+    assert "(1 missing sample run: 1 ok)" in " ".join(result.output.split())
+    assert (run_dir / "traces/hello/1.json").exists()
+
+    again = cli.invoke(app, ["resume", run_dir.name, "--runs-dir", str(runs)])
+    assert again.exit_code == 2 and "nothing is missing" in again.output
+
+
 def test_run_with_bad_agent_ref_exits_2(tmp_path):
     task = tmp_path / "t.yaml"
     task.write_text("id: hello\ninput: hi\n")

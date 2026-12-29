@@ -51,7 +51,7 @@ def score_trace(
     results.append(score_loops(trace, keys))
     results.append(score_budget(task.budget, trace))
     if e.grounding is not None:
-        results.append(score_grounding(e.grounding, trace))
+        results.append(score_grounding(e.grounding, trace, task.input))
     return results
 
 
@@ -169,9 +169,11 @@ def score_tool_calls(task: Task, trace: Trace) -> ScoreResult:
     problems: list[tuple[int | None, str]] = []
     checks = 0
     if spec is not None:
-        for name in spec.required:
+        for item in spec.required:
             checks += 1
-            mine = [c for c in calls if c.name == name]
+            any_of = [item] if isinstance(item, str) else item
+            name = " or ".join(any_of)
+            mine = [c for c in calls if c.name in any_of]
             if not mine:
                 problems.append((None, f"{name} was never called"))
             elif all(c.is_error for c in mine):
@@ -278,7 +280,7 @@ def score_budget(budget: Budget, trace: Trace) -> ScoreResult:
 # --- grounding -------------------------------------------------------------------------
 
 
-def score_grounding(spec: GroundingSpec, trace: Trace) -> ScoreResult:
+def score_grounding(spec: GroundingSpec, trace: Trace, task_input: str) -> ScoreResult:
     at = _answer_index(trace)
     if trace.final_answer is None:
         return _fail("grounding", f"no final answer (status {trace.status})", at)
@@ -286,6 +288,10 @@ def score_grounding(spec: GroundingSpec, trace: Trace) -> ScoreResult:
     if not parsed:
         return _fail("grounding", "the answer is not JSON", at)
     strings, numbers = _tool_values(trace)
+    where = "in no tool result"
+    if spec.input_numbers:
+        numbers |= _numbers_in(task_input)
+        where = "in neither a tool result nor the task input"
 
     missing_ids: list[Any] = []
     if spec.ids_field:
@@ -308,7 +314,7 @@ def score_grounding(spec: GroundingSpec, trace: Trace) -> ScoreResult:
         reasons.append(f"ids in no tool result: {missing_ids[:5]}")
     if missing_numbers:
         n, total = len(missing_numbers), len(cited)
-        reasons.append(f"{n} of {total} numbers in no tool result: {missing_numbers[:5]}")
+        reasons.append(f"{n} of {total} numbers {where}: {missing_numbers[:5]}")
     score = 1 - len(missing_numbers) / len(cited) if cited else 1.0
     passed = not missing_ids and not missing_numbers
     return ScoreResult(
@@ -331,8 +337,22 @@ def _tool_values(trace: Trace) -> tuple[set[str], set[float]]:
             elif isinstance(v, str):
                 strings.add(v)
                 # Results that are plain text still count when they hold a number.
-                numbers.update(round(float(x), 4) for x in _NUMBER.findall(v))
+                numbers |= _numbers_in(v)
     return strings, numbers
+
+
+# Digits in ids (evt_120) and ISO dates would back a number by chance. Kept narrow, because a true
+# number lost here fails a right answer: 10:24 alone may be two values, so it stays.
+_NOT_VALUES = re.compile(
+    r"""(?<!\w)[A-Za-z][A-Za-z0-9]*_(?:\d{4}-\d\d-\d\d|[A-Za-z0-9_])+(?!\w|\.\d)
+    |(?<![\d.-])\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?(?![\w-])
+    """,
+    re.VERBOSE,
+)
+
+
+def _numbers_in(text: str) -> set[float]:
+    return {round(float(x), 4) for x in _NUMBER.findall(_NOT_VALUES.sub(" ", text))}
 
 
 def _walk(value: Any) -> Iterator[Any]:
