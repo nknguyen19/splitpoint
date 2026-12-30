@@ -1,0 +1,12 @@
+id: page-cursor
+input: |
+  When many rows have the same `created`, some of them never show up on any page.
+
+  Please fix this in the project in the current folder, so that it does all that its README
+  says. Keep the public functions' arguments and return types as they are.
+expect:
+  final_answer:
+    type: json
+    fields:
+      fixed: {exact: true}
+budget: {max_seconds: 900}

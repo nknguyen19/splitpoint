@@ -1,0 +1,13 @@
+id: bill-split
+input: |
+  Splitting 10.00 USD between three people gives 3.33 each, so a cent is missing. Bills with a
+  tip are off by a cent sometimes too.
+
+  Please fix this in the project in the current folder, so that it does all that its README
+  says. Keep the public functions' arguments and return types as they are.
+expect:
+  final_answer:
+    type: json
+    fields:
+      fixed: {exact: true}
+budget: {max_seconds: 900}

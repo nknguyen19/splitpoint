@@ -110,6 +110,9 @@ turns off Claude Code's built-in tools and ignores your own settings, CLAUDE.md,
 plugins, so a run measures the agent, not your setup. The toy agent,
 `splitpoint.examples.toy_agent`, shows both. The full interface is in [docs/reference.md](docs/reference.md) §1.
 
+[`examples/codex`](examples/codex/README.md) wraps an agent splitpoint didn't build: the Codex CLI, on
+small projects with a bug, checked by hidden tests.
+
 **3. Run and compare.**
 
 ```bash

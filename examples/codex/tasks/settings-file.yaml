@@ -1,0 +1,13 @@
+id: settings-file
+input: |
+  A colour such as `accent = "#ff0000"` is cut at the `#`. And a Windows path with a `#` in its
+  name comes back changed after `dumps` and `loads`.
+
+  Please fix this in the project in the current folder, so that it does all that its README
+  says. Keep the public functions' arguments and return types as they are.
+expect:
+  final_answer:
+    type: json
+    fields:
+      fixed: {exact: true}
+budget: {max_seconds: 900}

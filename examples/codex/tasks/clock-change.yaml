@@ -1,0 +1,14 @@
+id: clock-change
+input: |
+  On 30 March 2025 the clocks go forward in Berlin. A booking from 00:00 to 06:00 that night is
+  charged for 6 hours, but it lasts 5. The free slots are wrong that night too, and again on
+  26 October, when the clocks go back.
+
+  Please fix this in the project in the current folder, so that it does all that its README
+  says. Keep the public functions' arguments and return types as they are.
+expect:
+  final_answer:
+    type: json
+    fields:
+      fixed: {exact: true}
+budget: {max_seconds: 900}

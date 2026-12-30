@@ -1,0 +1,13 @@
+id: undo-marks
+input: |
+  After `replace_all`, `undo` puts text back in the wrong places when the old and new words have
+  different lengths. Marks are wrong after an undo too.
+
+  Please fix this in the project in the current folder, so that it does all that its README
+  says. Keep the public functions' arguments and return types as they are.
+expect:
+  final_answer:
+    type: json
+    fields:
+      fixed: {exact: true}
+budget: {max_seconds: 900}

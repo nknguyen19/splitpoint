@@ -1,0 +1,13 @@
+id: shared-load
+input: |
+  When 20 threads ask for the same missing key at once, the loader runs 20 times. It should run
+  once.
+
+  Please fix this in the project in the current folder, so that it does all that its README
+  says. Keep the public functions' arguments and return types as they are.
+expect:
+  final_answer:
+    type: json
+    fields:
+      fixed: {exact: true}
+budget: {max_seconds: 900}

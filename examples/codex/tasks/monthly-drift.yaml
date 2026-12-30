@@ -1,0 +1,14 @@
+id: monthly-drift
+input: |
+  Monthly events drift. An event that starts on 31 January 2025 shows up on 28 February, then
+  on 28 March and 28 April. In a short month it should use the last day, and then go back to
+  the 31st when the month has one. Reminders go out on the wrong days too.
+
+  Fix this in the project in the current folder. Keep the public functions' arguments and
+  return types as they are.
+expect:
+  final_answer:
+    type: json
+    fields:
+      fixed: {exact: true}
+budget: {max_seconds: 900}
