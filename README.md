@@ -111,7 +111,8 @@ plugins, so a run measures the agent, not your setup. The toy agent,
 `splitpoint.examples.toy_agent`, shows both. The full interface is in [docs/reference.md](docs/reference.md) §1.
 
 [`examples/codex`](examples/codex/README.md) wraps an agent splitpoint didn't build: the Codex CLI, on
-small projects with a bug, checked by hidden tests.
+small projects with a bug, checked by hidden tests. [`examples/opencode`](examples/opencode/README.md)
+and [`examples/antigravity`](examples/antigravity/README.md) run two more agents on the same projects.
 
 **3. Run and compare.**
 

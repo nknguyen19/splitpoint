@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from examples.codex.agent import BUGS, EventParser, grade, make_agent, run_tests
+from examples.codex.agent import EventParser, make_agent
+from examples.codex.projects import BUGS, grade, run_tests
 from splitpoint import Recorder
 from splitpoint.errors import HarnessAbort, UsageLimitReached
 from splitpoint.runner import load_tasks

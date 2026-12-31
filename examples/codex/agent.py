@@ -7,25 +7,19 @@ that keeps each sample's patch).
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
-import re
 import shlex
-import shutil
-import signal
 import subprocess
 import sys
 import tempfile
-import threading
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from examples.codex.projects import data_hash, run_cli, try_bug
 from splitpoint import Recorder, Task
 from splitpoint.errors import HarnessAbort, UsageLimitReached
 
-BUGS = Path(__file__).parent / "bugs"
 DEFAULT_MODEL = "gpt-6-luna"
 # Either key would be billed per token instead of using the ChatGPT login.
 _DROPPED_ENV = ("OPENAI_API_KEY", "CODEX_API_KEY")
@@ -33,7 +27,6 @@ _DROPPED_ENV = ("OPENAI_API_KEY", "CODEX_API_KEY")
 # the shared locks stop two Codexes from refreshing it at once.
 _LOGIN_FILES = ("auth.json", "auth.lock", "auth.json.lock")
 _NOT_STEPS = ("reasoning", "todo_list", "error")
-_FAILED_TEST = re.compile(r"^(?:FAILED|ERROR) (\S+)", re.MULTILINE)
 
 
 class CodexAgent:
@@ -70,31 +63,14 @@ class CodexAgent:
         return r.stdout + r.stderr
 
     def metadata(self) -> dict[str, Any]:
-        files = sorted(p for p in BUGS.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
-        data = b"".join(str(p.relative_to(BUGS)).encode() + p.read_bytes() for p in files)
         return {
             "backend": "codex",
             "codex_version": self._output("--version").strip(),
-            "data_hash": hashlib.sha256(data).hexdigest()[:12],
+            "data_hash": data_hash(),
         }
 
     def run(self, task: Task, rec: Recorder) -> str:
-        bug = BUGS / task.id
-        with tempfile.TemporaryDirectory(prefix="codex-") as tmp:
-            work = Path(tmp).resolve() / "project"
-            shutil.copytree(bug / "repo", work, ignore=shutil.ignore_patterns("__pycache__"))
-            _git(work, "init", "-q")
-            _git(work, "add", "-A")
-            _git(work, "commit", "-q", "-m", "start")
-            self._codex(task, rec, work)
-            _git(work, "add", "-A")
-            self._save_patch(rec, _git(work, "diff", "--cached"))
-            return json.dumps(grade(work, bug))
-
-    def _save_patch(self, rec: Recorder, patch: str) -> None:
-        path = self.patches / rec.run_id / f"{rec.task_id}-{rec.sample_index}.patch"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(patch)
+        return try_bug(task, rec, self.patches, lambda work: self._codex(task, rec, work))
 
     def _codex(self, task: Task, rec: Recorder, work: Path) -> None:
         argv = [
@@ -115,35 +91,7 @@ class CodexAgent:
             task.input,
         ]
         parser = EventParser(rec, self.model, self.effort, work)
-        timeout_s = task.budget.max_seconds or 900
-        timed_out = threading.Event()
-        with tempfile.TemporaryFile("w+") as stderr:
-            proc = subprocess.Popen(
-                argv,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=stderr,
-                text=True,
-                env=self._env(),
-                start_new_session=True,
-            )
-            timer = threading.Timer(timeout_s, lambda: (timed_out.set(), _kill(proc)))
-            timer.start()
-            try:
-                assert proc.stdout is not None
-                for line in proc.stdout:
-                    if line.strip():
-                        parser.feed(json.loads(line))
-                proc.wait()
-            except BaseException:
-                _kill(proc)
-                raise
-            finally:
-                timer.cancel()
-            stderr.seek(0)
-            err_tail = stderr.read()[-2000:]
-        if timed_out.is_set():
-            raise TimeoutError(f"codex exec ran longer than {timeout_s}s")
+        err_tail = run_cli(argv, self._env(), work, task.budget.max_seconds or 900, parser.feed)
         if not parser.done:
             raise RuntimeError(f"codex exec ended without finishing its turn. stderr: {err_tail}")
 
@@ -223,34 +171,6 @@ class EventParser:
         return text.replace(self.work, ".")
 
 
-def grade(work: Path, bug: Path) -> dict[str, Any]:
-    """Runs the hidden tests, then the project's own ones as they were before the agent's edits."""
-    # Copied in only now, so the agent never has them in its folder.
-    shutil.copytree(bug / "hidden", work / "hidden")
-    failed = run_tests(work, "hidden")
-    shutil.rmtree(work / "tests", ignore_errors=True)
-    shutil.copytree(bug / "repo/tests", work / "tests")
-    broke = run_tests(work, "tests")
-    return {"fixed": not failed and not broke, "failed": failed, "broke": broke}
-
-
-def run_tests(work: Path, folder: str, timeout_s: float = 60) -> list[str]:
-    """The names of the failed tests. A file that can't be imported counts as one failed test."""
-    # Plain `pytest`, as an agent may call it: `python -m pytest` would hide a missing path.
-    pytest = str(Path(sys.executable).parent / "pytest")
-    argv = [pytest, "-q", "--tb=no", "-rfE", "-p", "no:cacheprovider"]
-    try:
-        r = subprocess.run(
-            [*argv, folder], cwd=work, capture_output=True, text=True, timeout=timeout_s
-        )
-    except subprocess.TimeoutExpired:
-        return ["timed out"]  # a fix that loops forever is a failed fix
-    failed = sorted(name.split("::")[-1] for name in _FAILED_TEST.findall(r.stdout))
-    if r.returncode not in (0, 1, 2) or bool(failed) != bool(r.returncode):
-        raise RuntimeError(f"pytest did not run the tests: {r.stdout[-1000:]}{r.stderr[-1000:]}")
-    return failed
-
-
 def make_agent(config: dict[str, Any]) -> CodexAgent:
     codex_bin = config.get("codex_bin", "codex")
     agent = CodexAgent(
@@ -262,21 +182,6 @@ def make_agent(config: dict[str, Any]) -> CodexAgent:
     )
     agent.check_login()
     return agent
-
-
-def _kill(proc: subprocess.Popen) -> None:
-    # The npm `codex` starts the real program as a child, so stop the whole group.
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        return
-    proc.wait()
-
-
-def _git(work: Path, *args: str) -> str:
-    who = ["-c", "user.name=test", "-c", "user.email=test@localhost", "-c", "commit.gpgsign=false"]
-    r = subprocess.run(["git", *who, *args], cwd=work, check=True, capture_output=True, text=True)
-    return r.stdout
 
 
 def _without_shell(command: str) -> str:

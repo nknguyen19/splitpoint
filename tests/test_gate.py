@@ -84,6 +84,10 @@ def test_check_names_the_task_and_the_step(tmp_path):
     same = CliRunner().invoke(app, ["check", str(a), str(a)], env={"COLUMNS": "200"})
     assert same.exit_code == EXIT_OK and "PASS (exit 0)" in same.output
 
+    better = CliRunner().invoke(app, ["check", str(b), str(a)], env={"COLUMNS": "200"})
+    assert better.exit_code == EXIT_OK
+    assert "PASS (exit 0): no drop beyond the noise" in better.output  # not "no change"
+
 
 def test_simulated_analyst_at_k6(tmp_path, monkeypatch):
     """No model calls. A/A passes, and fails once the noise rule is loosened on purpose; the

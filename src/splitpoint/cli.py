@@ -705,7 +705,7 @@ def _render_gate(g: gating.Gate, dir_a: Path, dir_b: Path, a: str, b: str, full:
             "the noise: more samples or tasks would tell"
         )
     else:
-        console.print("[green bold]PASS[/] (exit 0): no change beyond the noise")
+        console.print("[green bold]PASS[/] (exit 0): no drop beyond the noise")
 
 
 def _render_split_detail(t: splits.TaskSplit, a: str, b: str, full: bool) -> None:
